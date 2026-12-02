@@ -1,0 +1,19 @@
+name: 기능 제안
+description: 새 기능이나 개선 아이디어
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: 어떤 기능인가요
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 왜 필요한가요
+      placeholder: 어떤 상황에서 불편했는지
+  - type: textarea
+    id: design
+    attributes:
+      label: 화면/동작 아이디어

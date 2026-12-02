@@ -1,0 +1,47 @@
+name: 화면 스크린샷
+
+# 앱 코드를 바꿔 푸시하면 시뮬레이터에서 화면별 스크린샷을 찍어
+# 저장소의 `screenshots` 브랜치(<브랜치 이름>/ 폴더)와 Actions Artifacts에 올린다.
+on:
+  push:
+    branches-ignore: [screenshots]
+    paths:
+      - "Someday/**"
+      - "Someday.xcodeproj/**"
+      - "scripts/screenshots.sh"
+      - "scripts/publish-screenshots.sh"
+      - ".github/workflows/screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # screenshots 브랜치에 올리기 위해
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: 시뮬레이터 스크린샷
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 스크린샷 찍기
+        run: scripts/screenshots.sh screenshots
+
+      - name: screenshots 브랜치에 올리기
+        env:
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/publish-screenshots.sh screenshots "$BRANCH" "$SHA"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/*.png
+          retention-days: 14

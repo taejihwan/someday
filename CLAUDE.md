@@ -1,0 +1,26 @@
+# Someday — 작업 안내
+
+iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음.
+
+## 규칙
+- UI 문구는 한국어. 날짜 포맷은 `DateText`, 달력은 `Calendar.korean`(일요일 시작)을 사용한다.
+- 상태는 `ScheduleStore`(`@Observable`) 하나에 모으고, 뷰는 `@Environment(ScheduleStore.self)`로 받는다.
+- 반복 일정은 날짜마다 복사해 저장하지 않는다. `RepeatRule`로 저장하고 `occurs(on:calendar:)`로 계산한다.
+- 매주 반복은 항상 종료일이 있어야 한다 (`.weekly(until:)`). 종료일 없는 반복은 만들지 않는다.
+- 반복 일정을 고치거나 지울 때는 `EditScope`(이 일정만 / 이후 모두)를 묻는다. "이 일정만"은 `skippedDays`에 그날을 넣어 반복에서 빼고, 고친 내용은 새 하루 일정으로 만든다. 변경은 `ScheduleStore.update(_:on:scope:)`, `delete(eventID:on:scope:)`로만 한다.
+- 여러 날 일정은 `ScheduleEvent.endDay`(마지막 날)로 표현하고 반복하지 않는다. 달력에서는 `ScheduleStore.weekSpans(week:)`가 주마다 막대 위치(칸, 줄)를 계산하고 `WeekRow`가 이어진 막대로 그린다. 알림은 첫날(`starts(on:)`)에만 보낸다.
+- 색은 다크 모드도 확인한다. 라이트/다크가 달라야 하는 색은 `Color.adaptive(light:dark:)`로 만든다 (`selectionFill` 등).
+- 결제 남은 기간은 `Payment.status(today:calendar:)` 한 곳에서 계산한다.
+- 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
+- 공휴일은 `KoreanHolidays`에서만 계산한다. 음력 공휴일은 `lunarTable`(연도별 양력 날짜), 선거일 같은 그해만의 휴일은 `oneOff`에 추가한다. 대체공휴일은 규칙으로 자동 계산된다.
+- 프로젝트는 폴더 동기화(Xcode 16+)를 쓰므로 `Someday/` 안에 파일을 추가하면 `project.pbxproj`를 고칠 필요가 없다.
+
+## 빌드
+- macOS + Xcode에서만 빌드된다. Linux 환경에서는 빌드/실행 확인을 할 수 없으니 변경 후 사용자에게 Xcode에서 확인을 요청한다.
+- GitHub Actions(`.github/workflows/build.yml`)가 PR마다 빌드하므로, 푸시 후 Actions 결과로도 빌드 여부를 확인할 수 있다. 스킴은 `Someday.xcodeproj/xcshareddata`에 공유돼 있다.
+- 화면 확인: 앱 코드를 푸시하면 `화면 스크린샷` 워크플로가 화면별 라이트/다크 PNG를 `screenshots` 브랜치의 `<브랜치 이름에서 /를 -로 바꾼 폴더>/`에 올린다. 워크플로가 끝나면 `git fetch origin screenshots`로 받아 `git show FETCH_HEAD:<폴더>/light-calendar.png > 파일`처럼 꺼내 직접 보고, UI를 바꿨으면 사용자에게도 보여 준다. (폴더 README의 커밋 SHA로 최신인지 확인) 새 화면을 만들면 `DebugLaunch.Screen`과 `scripts/screenshots.sh`의 `SCREENS`에 추가한다.
+- 아이폰 설치: 사용자는 Mac이 없어서 `아이폰 설치 파일 (IPA)` 워크플로(`scripts/build-ipa.sh`)가 만든 서명 없는 ipa를 AltStore로 설치한다 (`docs/ALTSTORE.md`). 무료 Apple ID 서명이므로 유료 계정이 필요한 기능(푸시 알림, iCloud, App Groups 등 capability)은 추가하지 않는다. 로컬 알림은 괜찮다.
+- `xcodebuild -project Someday.xcodeproj -scheme Someday -destination 'platform=iOS Simulator,name=iPhone 16' build`
+
+## 다음 작업 후보
+README.md의 "할 일" 참고.
