@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// 캘린더 + 왼쪽 사이드바(드로어)
+/// - 화면 왼쪽 가장자리에서 오른쪽으로 스와이프하면 열림
+/// - 사이드바를 왼쪽으로 밀거나 바깥을 누르면 닫힘
+struct ContentView: View {
+    @Environment(ScheduleStore.self) private var store
+
+    @State private var month = Date.now
+    @State private var selectedDate = Date.now
+    @State private var isSidebarOpen = false
+    @State private var dragX: CGFloat = 0
+    @State private var showAddSheet = false
+    @State private var showPayments = false
+
+    private let sidebarWidth: CGFloat = 304
+    private let edgeWidth: CGFloat = 16
+
+    /// 사이드바 x 위치: -sidebarWidth(닫힘) ~ 0(열림)
+    private var sidebarX: CGFloat {
+        let base = isSidebarOpen ? 0 : -sidebarWidth
+        return min(0, max(-sidebarWidth, base + dragX))
+    }
+
+    /// 0(닫힘) ~ 1(열림)
+    private var openRatio: CGFloat { (sidebarX + sidebarWidth) / sidebarWidth }
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .leading) {
+                CalendarScreen(
+                    month: $month,
+                    selectedDate: $selectedDate,
+                    onMenu: { setSidebar(open: true) },
+                    onAdd: { showAddSheet = true }
+                )
+
+                // 왼쪽 가장자리 스와이프 영역
+                if !isSidebarOpen {
+                    Color.clear
+                        .frame(width: edgeWidth)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .gesture(openGesture)
+                        .accessibilityHidden(true)
+                }
+
+                // 어두운 배경
+                Color.black
+                    .opacity(0.38 * openRatio)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(openRatio > 0)
+                    .onTapGesture { setSidebar(open: false) }
+                    .accessibilityHidden(true)
+
+                SidebarView(
+                    today: .now,
+                    onSelectDay: { day in
+                        selectedDate = day
+                        month = day
+                        setSidebar(open: false)
+                    },
+                    onShowPayments: {
+                        setSidebar(open: false)
+                        showPayments = true
+                    },
+                    onAdd: {
+                        setSidebar(open: false)
+                        showAddSheet = true
+                    },
+                    onClose: { setSidebar(open: false) }
+                )
+                .frame(width: sidebarWidth)
+                .frame(maxHeight: .infinity)
+                .background(Color(.systemBackground).ignoresSafeArea())
+                .shadow(color: .black.opacity(0.18 * openRatio), radius: 16, x: 8)
+                .offset(x: sidebarX)
+                .gesture(closeGesture)
+                .accessibilityHidden(!isSidebarOpen)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showPayments) {
+                PaymentsView()
+                    .environment(store)
+            }
+            .sheet(isPresented: $showAddSheet) {
+                AddEventSheet(initialDate: selectedDate, calendar: store.calendar) { savedDate in
+                    selectedDate = savedDate
+                    month = savedDate
+                }
+                .environment(store)
+            }
+        }
+    }
+
+    // MARK: - 제스처
+
+    private var openGesture: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                dragX = max(0, value.translation.width)
+            }
+            .onEnded { value in
+                let shouldOpen = value.translation.width > sidebarWidth * 0.3
+                    || value.predictedEndTranslation.width > sidebarWidth * 0.6
+                setSidebar(open: shouldOpen)
+            }
+    }
+
+    private var closeGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                dragX = min(0, value.translation.width)
+            }
+            .onEnded { value in
+                let shouldClose = value.translation.width < -sidebarWidth * 0.3
+                    || value.predictedEndTranslation.width < -sidebarWidth * 0.6
+                setSidebar(open: !shouldClose)
+            }
+    }
+
+    private func setSidebar(open: Bool) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+            isSidebarOpen = open
+            dragX = 0
+        }
+    }
+}
+
+#Preview {
+    ContentView()
+        .environment(ScheduleStore())
+}

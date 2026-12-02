@@ -1,0 +1,126 @@
+import SwiftUI
+import Observation
+
+@Observable
+final class ScheduleStore {
+    var events: [ScheduleEvent] = []
+    var payments: [Payment] = []
+    var hiddenCategories: Set<EventCategory> = []
+    let calendar: Calendar
+
+    init(today: Date = .now, calendar: Calendar = .korean) {
+        self.calendar = calendar
+        loadSamples(today: today)
+    }
+
+    // MARK: - 변경
+
+    func add(_ event: ScheduleEvent) {
+        events.append(event)
+    }
+
+    func isVisible(_ category: EventCategory) -> Bool {
+        !hiddenCategories.contains(category)
+    }
+
+    func toggle(_ category: EventCategory) {
+        if hiddenCategories.contains(category) {
+            hiddenCategories.remove(category)
+        } else {
+            hiddenCategories.insert(category)
+        }
+    }
+
+    // MARK: - 조회
+
+    /// 하루에 보여 줄 일정 + 결제 (숨긴 카테고리 제외)
+    func items(on day: Date) -> [DayItem] {
+        var result: [DayItem] = []
+        let dayKey = Int(calendar.startOfDay(for: day).timeIntervalSince1970)
+
+        for event in events where isVisible(event.category) && event.occurs(on: day, calendar: calendar) {
+            let time = calendar.dateComponents([.hour, .minute], from: event.start)
+            result.append(DayItem(
+                id: "\(event.id)-\(dayKey)",
+                title: event.title,
+                trailing: DateText.time.string(from: event.start),
+                category: event.category,
+                repeatText: event.repeatText(calendar: calendar),
+                sortKey: (time.hour ?? 0) * 60 + (time.minute ?? 0)
+            ))
+        }
+
+        if isVisible(.payment) {
+            for payment in payments where calendar.isDate(day, inSameDayAs: payment.dueDate(inMonthOf: day, calendar: calendar)) {
+                result.append(DayItem(
+                    id: "\(payment.id)-\(dayKey)",
+                    title: "\(payment.name) 결제",
+                    trailing: payment.amountText,
+                    category: .payment,
+                    repeatText: "매월 \(payment.dayOfMonth)일",
+                    sortKey: -1
+                ))
+            }
+        }
+        return result.sorted { $0.sortKey < $1.sortKey }
+    }
+
+    /// 오늘부터 며칠 동안의 일정을 날짜별로 묶음 (사이드바용)
+    func upcoming(from today: Date, days: Int = 30) -> [DayGroup] {
+        let start = calendar.startOfDay(for: today)
+        return (0..<days).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
+            let dayItems = self.items(on: day)
+            return dayItems.isEmpty ? nil : DayGroup(date: day, items: dayItems)
+        }
+    }
+
+    /// 결제일이 가까운 순서
+    func paymentEntries(today: Date) -> [PaymentEntry] {
+        payments
+            .map { PaymentEntry(payment: $0, status: $0.status(today: today, calendar: calendar)) }
+            .sorted { $0.status.daysLeft < $1.status.daysLeft }
+    }
+
+    func visibleCount(inMonthOf month: Date) -> Int {
+        calendar.daysInMonth(of: month).reduce(0) { $0 + items(on: $1).count }
+    }
+
+    /// 숨김 여부와 상관없이 이번 달 카테고리별 개수
+    func count(of category: EventCategory, inMonthOf month: Date) -> Int {
+        calendar.daysInMonth(of: month).reduce(0) { total, day in
+            if category == .payment {
+                return total + payments.filter { calendar.isDate(day, inSameDayAs: $0.dueDate(inMonthOf: day, calendar: calendar)) }.count
+            }
+            return total + events.filter { $0.category == category && $0.occurs(on: day, calendar: calendar) }.count
+        }
+    }
+
+    // MARK: - 예시 데이터
+
+    private func loadSamples(today: Date) {
+        let base = calendar.startOfDay(for: today)
+        func day(_ offset: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            let date = calendar.date(byAdding: .day, value: offset, to: base)!
+            return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date)!
+        }
+
+        events = [
+            ScheduleEvent(title: "전공 수업", start: day(0, 10), category: .lecture,
+                          repeatRule: .weekly(until: day(21, 0))),
+            ScheduleEvent(title: "일정 앱 화면 기획", start: day(0, 14), category: .personal),
+            ScheduleEvent(title: "친구들과 저녁 약속", start: day(2, 19), category: .meeting),
+            ScheduleEvent(title: "과제 제출 마감", start: day(6, 23, 59), category: .task),
+            ScheduleEvent(title: "전공 퀴즈", start: day(9, 13), category: .exam),
+            ScheduleEvent(title: "기말고사 시작", start: day(13, 9), category: .exam),
+            ScheduleEvent(title: "팀 프로젝트 발표", start: day(16, 15), category: .task)
+        ]
+
+        payments = [
+            Payment(name: "휴대폰 요금", dayOfMonth: 25, amount: 55_000),
+            Payment(name: "음악 스트리밍 구독", dayOfMonth: 5, amount: 10_900),
+            Payment(name: "클라우드 저장공간", dayOfMonth: 10, amount: 3_300),
+            Payment(name: "교통카드 후불", dayOfMonth: 15, amount: 42_300)
+        ]
+    }
+}

@@ -60,3 +60,14 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# macOS
+.DS_Store
+
+# Build output
+build/
+DerivedData/
+
+# Secrets (API keys etc.) - keep them out of git
+Secrets.xcconfig
+*.secrets.xcconfig
