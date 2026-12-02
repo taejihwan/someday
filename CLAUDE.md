@@ -7,6 +7,8 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 상태는 `ScheduleStore`(`@Observable`) 하나에 모으고, 뷰는 `@Environment(ScheduleStore.self)`로 받는다.
 - 반복 일정은 날짜마다 복사해 저장하지 않는다. `RepeatRule`로 저장하고 `occurs(on:calendar:)`로 계산한다.
 - 매주 반복은 항상 종료일이 있어야 한다 (`.weekly(until:)`). 종료일 없는 반복은 만들지 않는다.
+- 여러 날 일정은 `ScheduleEvent.endDay`(마지막 날)로 표현하고 반복하지 않는다. 달력에서는 `ScheduleStore.weekSpans(week:)`가 주마다 막대 위치(칸, 줄)를 계산하고 `WeekRow`가 이어진 막대로 그린다. 알림은 첫날(`starts(on:)`)에만 보낸다.
+- 색은 다크 모드도 확인한다. 라이트/다크가 달라야 하는 색은 `Color.adaptive(light:dark:)`로 만든다 (`selectionFill` 등).
 - 결제 남은 기간은 `Payment.status(today:calendar:)` 한 곳에서 계산한다.
 - 카테고리 색은 `EventCategory.color`에만 정의한다.
 - 프로젝트는 폴더 동기화(Xcode 16+)를 쓰므로 `Someday/` 안에 파일을 추가하면 `project.pbxproj`를 고칠 필요가 없다.

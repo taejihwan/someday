@@ -14,6 +14,8 @@ struct SomedayApp: App {
         WindowGroup {
             ContentView()
                 .environment(store)
+                // 날짜 선택기 등 시스템 UI도 기기 언어와 상관없이 한국어로 표시
+                .environment(\.locale, Locale(identifier: "ko_KR"))
                 .task { rescheduleReminders() }
                 .onChange(of: store.events) { rescheduleReminders() }
                 .onChange(of: store.payments) { rescheduleReminders() }

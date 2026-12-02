@@ -70,22 +70,18 @@ struct CalendarScreen: View {
     // MARK: - 달력
 
     private var monthGrid: some View {
-        LazyVGrid(columns: columns, spacing: 2) {
-            ForEach(Array(calendar.monthGrid(for: month).enumerated()), id: \.offset) { index, day in
-                if let day {
-                    DayCell(
-                        day: day,
-                        column: index % 7,
-                        isSelected: calendar.isDate(day, inSameDayAs: selectedDate),
-                        isToday: calendar.isDateInToday(day),
-                        dotColors: store.items(on: day).prefix(3).map(\.category.color),
-                        calendar: calendar
-                    ) {
-                        selectedDate = day
-                    }
-                } else {
-                    Color.clear.frame(height: 52)
-                }
+        let cells = calendar.monthGrid(for: month)
+        let weeks = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
+        return VStack(spacing: 2) {
+            ForEach(weeks.indices, id: \.self) { index in
+                WeekRow(
+                    week: weeks[index],
+                    spans: store.weekSpans(week: weeks[index]),
+                    selectedDate: selectedDate,
+                    calendar: calendar,
+                    items: { store.items(on: $0) },
+                    onSelect: { selectedDate = $0 }
+                )
             }
         }
     }
@@ -130,6 +126,94 @@ struct CalendarScreen: View {
     }
 }
 
+// MARK: - 한 주 줄
+
+/// 달력 한 주: 날짜 칸 7개 + 그 위에 이어서 그리는 여러 날 일정 막대
+struct WeekRow: View {
+    let week: [Date?]
+    let spans: [WeekSpan]
+    let selectedDate: Date
+    let calendar: Calendar
+    let items: (Date) -> [DayItem]
+    let onSelect: (Date) -> Void
+
+    static let topPadding: CGFloat = 4
+    static let numberHeight: CGFloat = 38
+    static let barHeight: CGFloat = 15
+    static let barSpacing: CGFloat = 2
+
+    private var laneCount: Int { (spans.map(\.lane).max() ?? -1) + 1 }
+    private var barAreaHeight: CGFloat { CGFloat(laneCount) * (Self.barHeight + Self.barSpacing) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(week.indices, id: \.self) { column in
+                if let day = week[column] {
+                    let dayItems = items(day)
+                    DayCell(
+                        day: day,
+                        column: column,
+                        isSelected: calendar.isDate(day, inSameDayAs: selectedDate),
+                        isToday: calendar.isDateInToday(day),
+                        // 여러 날 일정은 막대로 그리므로 점에서는 뺀다
+                        dotColors: dayItems.filter { !$0.isMultiDay }.prefix(3).map(\.category.color),
+                        itemCount: dayItems.count,
+                        barAreaHeight: barAreaHeight,
+                        calendar: calendar
+                    ) {
+                        onSelect(day)
+                    }
+                } else {
+                    Color.clear.frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            GeometryReader { proxy in
+                let columnWidth = proxy.size.width / 7
+                ForEach(spans) { span in
+                    SpanBar(span: span)
+                        .frame(
+                            width: columnWidth * CGFloat(span.endColumn - span.startColumn + 1)
+                                - (span.continuesBefore ? 0 : 2) - (span.continuesAfter ? 0 : 2),
+                            height: Self.barHeight
+                        )
+                        .offset(
+                            x: columnWidth * CGFloat(span.startColumn) + (span.continuesBefore ? 0 : 2),
+                            y: Self.topPadding + Self.numberHeight + CGFloat(span.lane) * (Self.barHeight + Self.barSpacing)
+                        )
+                }
+            }
+            .allowsHitTesting(false)   // 막대를 눌러도 아래 날짜가 선택되도록
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// 여러 날 일정 막대. 앞뒤 주로 이어지는 쪽은 모서리를 각지게 해서 이어져 보이게 한다.
+struct SpanBar: View {
+    let span: WeekSpan
+
+    var body: some View {
+        let radius: CGFloat = 4
+        UnevenRoundedRectangle(
+            topLeadingRadius: span.continuesBefore ? 0 : radius,
+            bottomLeadingRadius: span.continuesBefore ? 0 : radius,
+            bottomTrailingRadius: span.continuesAfter ? 0 : radius,
+            topTrailingRadius: span.continuesAfter ? 0 : radius
+        )
+        .fill(span.category.color)
+        .overlay(alignment: .leading) {
+            Text(span.title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 4)
+        }
+        .clipped()
+    }
+}
+
 // MARK: - 날짜 칸
 
 struct DayCell: View {
@@ -138,31 +222,37 @@ struct DayCell: View {
     let isSelected: Bool
     let isToday: Bool
     let dotColors: [Color]
+    var itemCount = 0
+    var barAreaHeight: CGFloat = 0
     let calendar: Calendar
     let action: () -> Void
 
     private var numberColor: Color {
-        if isSelected { return .white }
-        if isToday { return .accentBlue }
+        if isSelected { return .selectionText }
+        if isToday { return .todayText }
         if column == 0 { return Color(hex: 0xC8283F) }
         if column == 6 { return .accentBlue }
         return .primary
     }
 
     private var circleColor: Color {
-        if isSelected { return Color(hex: 0x141B2D) }
-        if isToday { return Color(hex: 0xE6EDFF) }
+        if isSelected { return .selectionFill }
+        if isToday { return .todayFill }
         return .clear
     }
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
+            VStack(spacing: 0) {
                 Text("\(calendar.component(.day, from: day))")
                     .font(.system(size: 15, weight: isSelected || isToday ? .bold : .medium))
                     .foregroundStyle(numberColor)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(circleColor))
+                    .frame(height: WeekRow.numberHeight, alignment: .top)
+
+                // 여러 날 일정 막대가 들어갈 자리
+                Color.clear.frame(height: barAreaHeight)
 
                 HStack(spacing: 3) {
                     ForEach(dotColors.indices, id: \.self) { index in
@@ -170,13 +260,15 @@ struct DayCell: View {
                     }
                 }
                 .frame(height: 5)
+                .padding(.top, 1)
             }
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .top)
-            .padding(.top, 4)
+            .padding(.top, WeekRow.topPadding)
+            .padding(.bottom, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(DateText.monthDay.string(from: day)), 일정 \(dotColors.count)개")
+        .accessibilityLabel("\(DateText.monthDay.string(from: day)), 일정 \(itemCount)개")
     }
 }
 
@@ -197,6 +289,10 @@ struct EventRow: View {
                     if let repeatText = item.repeatText {
                         Image(systemName: "repeat")
                         Text(repeatText)
+                    }
+                    if let spanText = item.spanText {
+                        Image(systemName: "arrow.left.and.right")
+                        Text(spanText)
                     }
                 }
                 .font(.caption)

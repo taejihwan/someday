@@ -161,6 +161,12 @@ struct SidebarView: View {
                                         .foregroundStyle(.secondary)
                                         .accessibilityLabel("반복")
                                 }
+                                if item.isMultiDay {
+                                    Image(systemName: "arrow.left.and.right")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityLabel("여러 날 일정")
+                                }
                                 Text(item.trailing).font(.caption).foregroundStyle(.secondary)
                             }
                             .padding(8)

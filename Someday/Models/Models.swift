@@ -47,11 +47,22 @@ struct ScheduleEvent: Identifiable, Equatable {
     var start: Date
     var category: EventCategory
     var repeatRule: RepeatRule = .once
+    /// 여러 날 일정의 마지막 날. nil이면 하루 일정.
+    /// 여러 날 일정은 반복하지 않는다 (endDay가 있으면 repeatRule은 무시).
+    var endDay: Date? = nil
+
+    func isMultiDay(calendar: Calendar) -> Bool {
+        guard let endDay else { return false }
+        return calendar.startOfDay(for: endDay) > calendar.startOfDay(for: start)
+    }
 
     /// 해당 날짜에 이 일정이 있는지 (반복 일정은 날짜를 저장하지 않고 규칙으로 계산)
     func occurs(on day: Date, calendar: Calendar) -> Bool {
         let first = calendar.startOfDay(for: start)
         let target = calendar.startOfDay(for: day)
+        if isMultiDay(calendar: calendar), let endDay {
+            return target >= first && target <= calendar.startOfDay(for: endDay)
+        }
         switch repeatRule {
         case .once:
             return first == target
@@ -62,10 +73,25 @@ struct ScheduleEvent: Identifiable, Equatable {
         }
     }
 
+    /// 이 날 일정이 "시작"하는지 (여러 날 일정은 첫날만 true) — 알림은 시작하는 날에만 보낸다
+    func starts(on day: Date, calendar: Calendar) -> Bool {
+        if isMultiDay(calendar: calendar) {
+            return calendar.isDate(day, inSameDayAs: start)
+        }
+        return occurs(on: day, calendar: calendar)
+    }
+
     func repeatText(calendar: Calendar) -> String? {
-        guard case .weekly(let until) = repeatRule else { return nil }
+        guard !isMultiDay(calendar: calendar), case .weekly(let until) = repeatRule else { return nil }
         let count = calendar.daysBetween(start, until) / 7 + 1
         return "매주 \(DateText.weekday.string(from: start)) · \(DateText.monthDay.string(from: until))까지 (\(count)회)"
+    }
+
+    /// 여러 날 일정 설명: "12월 3일 ~ 12월 5일 (3일)"
+    func spanText(calendar: Calendar) -> String? {
+        guard isMultiDay(calendar: calendar), let endDay else { return nil }
+        let days = calendar.daysBetween(start, endDay) + 1
+        return "\(DateText.monthDay.string(from: start)) ~ \(DateText.monthDay.string(from: endDay)) (\(days)일)"
     }
 }
 
@@ -151,7 +177,24 @@ struct DayItem: Identifiable {
     let trailing: String      // 시간 또는 금액
     let category: EventCategory
     let repeatText: String?
+    var spanText: String? = nil
+    /// 여러 날 일정의 둘째 날 이후
+    var isContinuation = false
     let sortKey: Int
+
+    var isMultiDay: Bool { spanText != nil }
+}
+
+/// 달력 한 주 줄에 그릴 여러 날 일정 막대
+struct WeekSpan: Identifiable {
+    let id: String
+    let title: String
+    let category: EventCategory
+    let startColumn: Int      // 0(일) ~ 6(토)
+    let endColumn: Int
+    let lane: Int             // 위에서부터 몇 번째 줄
+    let continuesBefore: Bool // 지난주(또는 지난달)에서 이어짐
+    let continuesAfter: Bool  // 다음 주(또는 다음 달)로 이어짐
 }
 
 struct DayGroup: Identifiable {

@@ -66,4 +66,26 @@ extension Color {
     }
 
     static let accentBlue = Color(hex: 0x1F55E0)
+
+    /// 라이트/다크 모드에 따라 다른 색
+    static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255,
+                alpha: 1
+            )
+        })
+    }
+
+    /// 선택된 날짜 동그라미, 선택된 버튼 배경 (다크 모드에서는 밝게 뒤집음)
+    static let selectionFill = adaptive(light: 0x141B2D, dark: 0xEEF2FA)
+    /// selectionFill 위 글자색
+    static let selectionText = adaptive(light: 0xFFFFFF, dark: 0x141B2D)
+    /// 오늘 날짜 동그라미
+    static let todayFill = adaptive(light: 0xE6EDFF, dark: 0x1E2B4D)
+    /// 오늘 날짜 숫자 (다크 모드에서는 조금 밝은 파랑)
+    static let todayText = adaptive(light: 0x1F55E0, dark: 0x7FA2FF)
 }

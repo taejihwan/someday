@@ -40,13 +40,19 @@ final class ScheduleStore {
 
         for event in events where isVisible(event.category) && event.occurs(on: day, calendar: calendar) {
             let time = calendar.dateComponents([.hour, .minute], from: event.start)
+            let isContinuation = !event.starts(on: day, calendar: calendar)
+            let dayNumber = calendar.daysBetween(event.start, day) + 1
             result.append(DayItem(
                 id: "\(event.id)-\(dayKey)",
                 title: event.title,
-                trailing: DateText.time.string(from: event.start),
+                // 여러 날 일정은 첫날만 시작 시간, 다음 날부터는 몇째 날인지
+                trailing: isContinuation ? "\(dayNumber)일째" : DateText.time.string(from: event.start),
                 category: event.category,
                 repeatText: event.repeatText(calendar: calendar),
-                sortKey: (time.hour ?? 0) * 60 + (time.minute ?? 0)
+                spanText: event.spanText(calendar: calendar),
+                isContinuation: isContinuation,
+                // 이어지는 여러 날 일정은 맨 위에
+                sortKey: isContinuation ? -2 : (time.hour ?? 0) * 60 + (time.minute ?? 0)
             ))
         }
 
@@ -70,9 +76,58 @@ final class ScheduleStore {
         let start = calendar.startOfDay(for: today)
         return (0..<days).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
-            let dayItems = self.items(on: day)
+            // 여러 날 일정은 시작하는 날에만 보여 준다 (오늘 진행 중인 일정은 오늘에 표시)
+            let dayItems = self.items(on: day).filter { offset == 0 || !$0.isContinuation }
             return dayItems.isEmpty ? nil : DayGroup(date: day, items: dayItems)
         }
+    }
+
+    /// 달력 한 주(7칸, 이번 달 밖은 nil)에 그릴 여러 날 일정 막대.
+    /// 먼저 시작하고 긴 일정부터 비어 있는 가장 위 줄에 놓는다.
+    func weekSpans(week: [Date?], maxLanes: Int = 3) -> [WeekSpan] {
+        let columns = week.enumerated().compactMap { index, day in day.map { (index, $0) } }
+        guard let firstColumn = columns.first, let lastColumn = columns.last else { return [] }
+
+        struct Candidate { let event: ScheduleEvent; let startColumn: Int; let endColumn: Int }
+        var candidates: [Candidate] = []
+        for event in events where isVisible(event.category) && event.isMultiDay(calendar: calendar) {
+            let hits = columns.filter { event.occurs(on: $0.1, calendar: calendar) }
+            guard let start = hits.first, let end = hits.last else { continue }
+            candidates.append(Candidate(event: event, startColumn: start.0, endColumn: end.0))
+        }
+        candidates.sort {
+            $0.startColumn != $1.startColumn
+                ? $0.startColumn < $1.startColumn
+                : ($0.endColumn - $0.startColumn) > ($1.endColumn - $1.startColumn)
+        }
+
+        var laneEnds: [Int] = []   // 줄마다 마지막으로 차지한 칸
+        var result: [WeekSpan] = []
+        for candidate in candidates {
+            let lane: Int
+            if let free = laneEnds.firstIndex(where: { $0 < candidate.startColumn }) {
+                lane = free
+                laneEnds[free] = candidate.endColumn
+            } else {
+                guard laneEnds.count < maxLanes else { continue }
+                lane = laneEnds.count
+                laneEnds.append(candidate.endColumn)
+            }
+            let event = candidate.event
+            result.append(WeekSpan(
+                id: "\(event.id)-\(Int(firstColumn.1.timeIntervalSince1970))",
+                title: event.title,
+                category: event.category,
+                startColumn: candidate.startColumn,
+                endColumn: candidate.endColumn,
+                lane: lane,
+                continuesBefore: candidate.startColumn == firstColumn.0
+                    && !calendar.isDate(event.start, inSameDayAs: firstColumn.1),
+                continuesAfter: candidate.endColumn == lastColumn.0
+                    && !calendar.isDate(event.endDay ?? event.start, inSameDayAs: lastColumn.1)
+            ))
+        }
+        return result
     }
 
     /// 결제일이 가까운 순서
@@ -95,7 +150,7 @@ final class ScheduleStore {
             guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
             let dayKey = Int(day.timeIntervalSince1970)
 
-            for event in events where event.occurs(on: day, calendar: calendar) {
+            for event in events where event.starts(on: day, calendar: calendar) {
                 let time = calendar.dateComponents([.hour, .minute], from: event.start)
                 guard let occurrence = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day),
                       let fire = calendar.date(byAdding: .minute, value: -Reminder.eventLeadMinutes, to: occurrence)
@@ -153,10 +208,12 @@ final class ScheduleStore {
             ScheduleEvent(title: "전공 수업", start: day(0, 10), category: .lecture,
                           repeatRule: .weekly(until: day(21, 0))),
             ScheduleEvent(title: "일정 앱 화면 기획", start: day(0, 14), category: .personal),
+            ScheduleEvent(title: "동아리 MT", start: day(1, 14), category: .meeting, endDay: day(2, 0)),
             ScheduleEvent(title: "친구들과 저녁 약속", start: day(2, 19), category: .meeting),
             ScheduleEvent(title: "과제 제출 마감", start: day(6, 23, 59), category: .task),
             ScheduleEvent(title: "전공 퀴즈", start: day(9, 13), category: .exam),
-            ScheduleEvent(title: "기말고사 시작", start: day(13, 9), category: .exam),
+            ScheduleEvent(title: "기말고사 기간", start: day(13, 9), category: .exam, endDay: day(17, 0)),
+            ScheduleEvent(title: "가족 여행", start: day(17, 8), category: .personal, endDay: day(20, 0)),
             ScheduleEvent(title: "팀 프로젝트 발표", start: day(16, 15), category: .task)
         ]
 
