@@ -307,7 +307,7 @@ struct WeekRow: View {
                         isToday: calendar.isDateInToday(day),
                         holiday: KoreanHolidays.name(on: day, calendar: calendar),
                         // 여러 날 일정은 막대로 그리므로 점에서는 뺀다
-                        dotColors: singleDay.prefix(3).map(\.category.color),
+                        dotColors: singleDay.prefix(3).map(\.category.mark),
                         itemCount: dayItems.count,
                         barAreaHeight: barAreaHeight,
                         labels: expanded ? singleDay : [],
@@ -357,11 +357,11 @@ struct SpanBar: View {
             bottomTrailingRadius: span.continuesAfter ? 0 : radius,
             topTrailingRadius: span.continuesAfter ? 0 : radius
         )
-        .fill(span.category.color)
+        .fill(span.category.fill)
         .overlay(alignment: .leading) {
             Text(span.title)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(span.category.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 4)
         }
@@ -403,13 +403,13 @@ struct DayCell: View {
             ForEach(shown) { item in
                 Text(item.title)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(item.category.ink)
                     .lineLimit(1)
                     .padding(.horizontal, 3)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(item.category.color.opacity(0.2)))
+                    .background(RoundedRectangle(cornerRadius: 3).fill(item.category.fill))
                     .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1).fill(item.category.color).frame(width: 2)
+                        RoundedRectangle(cornerRadius: 1).fill(item.category.mark).frame(width: 2)
                     }
             }
             if overflow {
@@ -481,7 +481,7 @@ struct EventRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle().fill(item.category.color).frame(width: 10, height: 10)
+            Circle().fill(item.category.mark).frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)

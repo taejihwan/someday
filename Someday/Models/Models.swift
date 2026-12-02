@@ -8,7 +8,14 @@ struct EventCategory: Identifiable, Hashable {
     var name: String
     var colorHex: UInt32
 
+    /// 기본색 (저장된 값 그대로). 화면에는 아래 파스텔 색을 쓴다.
     var color: Color { Color(hex: colorHex) }
+    /// 막대·칸 제목 바탕 (파스텔)
+    var fill: Color { .pastelFill(colorHex) }
+    /// fill 위 글자
+    var ink: Color { .pastelInk(colorHex) }
+    /// 점처럼 바탕 위에 바로 놓이는 작은 표시
+    var mark: Color { .pastelMark(colorHex) }
     var isPayment: Bool { id == Self.payment.id }
 
     init(id: String = UUID().uuidString, name: String, colorHex: UInt32) {
@@ -18,7 +25,7 @@ struct EventCategory: Identifiable, Hashable {
     }
 
     /// 결제일 (사용자가 지우거나 고칠 수 없음)
-    static let payment = EventCategory(id: "payment", name: "결제", colorHex: 0x0D9488)
+    static let payment = EventCategory(id: "payment", name: "결제", colorHex: 0x7B6CF6)
 
     /// 처음 설치했을 때 있는 카테고리
     static let defaults: [EventCategory] = [
@@ -216,18 +223,18 @@ struct PaymentStatus {
         return daysLeft == 0 ? "오늘 결제" : "\(daysLeft)일 남음"
     }
     /// 기본 그래프 색 (결제 카테고리 색)
-    static let defaultColorHex: UInt32 = 0x0D9488
-    static let soonColorHex: UInt32 = 0xEA580C
+    static let defaultColorHex: UInt32 = 0x7B6CF6
+    static let soonColorHex: UInt32 = 0xF08A5D
 
     var barColor: Color {
         if isPaid { return Color(hex: 0x8E8E93) }
-        if let colorHex { return Color(hex: colorHex) }   // 고른 색은 늘 그 색 (임박은 글자색으로 알림)
-        return isSoon ? Color(hex: Self.soonColorHex) : Color(hex: Self.defaultColorHex)
+        if let colorHex { return .pastelMark(colorHex) }   // 고른 색은 늘 그 색 (임박은 글자색으로 알림)
+        return .pastelMark(isSoon ? Self.soonColorHex : Self.defaultColorHex)
     }
     var textColor: Color {
         if isPaid { return .secondary }
         if isSoon { return .warningText }
-        if let colorHex { return Color(hex: colorHex) }
+        if let colorHex { return .pastelInk(colorHex) }
         return .brand
     }
 }

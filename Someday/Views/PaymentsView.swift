@@ -120,7 +120,7 @@ struct PaymentsView: View {
                         HStack(spacing: 12) {
                             Text(shortDay(payment))
                                 .font(.subheadline.bold())
-                                .foregroundStyle(EventCategory.payment.color)
+                                .foregroundStyle(Color.brand)
                                 .frame(width: 48, alignment: .leading)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(payment.name)
@@ -285,7 +285,7 @@ struct PaymentEditorSheet: View {
                 } header: {
                     Text("그래프 색")
                 } footer: {
-                    Text(colorHex == nil ? "기본: 청록, 결제일 3일 전부터 주황" : "결제일이 가까워지면 D-day 글자가 주황색으로 바뀌어요.")
+                    Text(colorHex == nil ? "기본: 라벤더, 결제일 3일 전부터 피치" : "결제일이 가까워지면 D-day 글자가 피치색으로 바뀌어요.")
                 }
 
                 Section {
@@ -365,12 +365,12 @@ struct PaymentColorPicker: View {
         } label: {
             ZStack {
                 if let hex {
-                    Circle().fill(Color(hex: hex))
+                    Circle().fill(Color.pastelMark(hex))
                 } else {
                     // 기본: 청록 → 주황으로 바뀌는 것을 반반으로
-                    Circle().fill(Color(hex: PaymentStatus.defaultColorHex))
+                    Circle().fill(Color.pastelMark(PaymentStatus.defaultColorHex))
                         .overlay(
-                            Circle().trim(from: 0.5, to: 1).fill(Color(hex: PaymentStatus.soonColorHex))
+                            Circle().trim(from: 0.5, to: 1).fill(Color.pastelMark(PaymentStatus.soonColorHex))
                                 .rotationEffect(.degrees(-45))
                         )
                 }
@@ -440,7 +440,7 @@ private struct HeroCard: View {
                         .font(.footnote.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
-                .tint(status.isPaid ? Color.secondary : EventCategory.payment.color)
+                .tint(status.isPaid ? Color.secondary : Color.brand)
                 .padding(.top, 4)
                 .accessibilityHint("이번 회차 결제 알림을 끄거나 다시 켜요")
                 .sensoryFeedback(.success, trigger: status.isPaid)

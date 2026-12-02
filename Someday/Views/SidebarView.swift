@@ -87,10 +87,10 @@ struct SidebarView: View {
                 if let badge {
                     Text(badge)
                         .font(.caption.bold())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.onBrandFill)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.brand))
+                        .background(Capsule().fill(Color.brandFill))
                 }
             }
             .padding(.horizontal, 8)

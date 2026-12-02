@@ -82,7 +82,7 @@ struct SearchView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: icon(result.kind))
-                                .foregroundStyle(result.category?.color ?? Color.brand)
+                                .foregroundStyle(result.category?.ink ?? Color.brand)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(result.title).foregroundStyle(.primary)

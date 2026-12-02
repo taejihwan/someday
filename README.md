@@ -35,12 +35,13 @@
   - iOS 제한(앱당 대기 알림 64개) 때문에 앞으로 30일 중 가까운 60개만 예약하고, 앱을 열 때마다 다시 채움
 
 ## 디자인
-"깔끔한 생산성" 테마 — [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)의 Productivity Tool 추천(Flat Design + Micro-interactions)
-- 색: 옅은 민트 바탕, 청록(주 색·선택), 주황(새 일정 추가 같은 핵심 행동), 다크 모드는 청록빛 검정 바탕
-- 흰 카드 + 얇은 테두리(그림자 없음), 모서리 12
-- 누를 때 살짝 흐려지고 작아지는 반응, 날짜 선택·할 일 완료·결제 완료에 가벼운 진동
+"라벤더 파스텔" 테마 — [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)의 Soft UI(대비를 높인 파스텔) 방식
+- 바탕: 라이트는 슬레이트 `#F8FAFC`(캘린더 앱 추천), 다크는 짙은 회색 `#121212`
+- 주 색: 라벤더 — 채움은 파스텔 `#E4DEFF`, 글자·아이콘은 진한 라벤더 `#4F3FB0` (다크에서는 파스텔이 글자색)
+- 행동 색: 피치 `#FFDCC8` + 진한 피치 글자 (새 일정 추가 버튼)
+- 카테고리·결제 색도 파스텔 막대 + 진한 글자로 (저장된 색은 그대로, 화면에서만 변환). 글자 대비는 모든 색에서 4.5:1 이상
+- 흰 카드 + 얇은 테두리(그림자 없음), 누를 때 살짝 흐려지는 반응, 날짜 선택·완료 진동
 - 색은 `Someday/Models/Helpers.swift`의 역할 이름(토큰)으로만 쓴다
-- Claude가 쓰는 디자인 가이드: `.claude/skills/ui-ux-pro-max` (MIT)
 
 ## 실행
 1. `Someday.xcodeproj`를 Xcode 16 이상에서 열기
