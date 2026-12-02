@@ -3,11 +3,29 @@ import SwiftUI
 @main
 struct SomedayApp: App {
     @State private var store = ScheduleStore()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        // 알림 델리게이트를 앱 시작 때 등록 (앱을 보고 있을 때도 배너 표시)
+        _ = ReminderScheduler.shared
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(store)
+                .task { rescheduleReminders() }
+                .onChange(of: store.events) { rescheduleReminders() }
+                .onChange(of: store.payments) { rescheduleReminders() }
+                .onChange(of: scenePhase) { _, phase in
+                    // 앱으로 돌아올 때마다 앞으로 30일 치 알림을 다시 채운다
+                    if phase == .active { rescheduleReminders() }
+                }
         }
+    }
+
+    @MainActor
+    private func rescheduleReminders() {
+        ReminderScheduler.shared.reschedule(store.reminders(from: .now), calendar: store.calendar)
     }
 }

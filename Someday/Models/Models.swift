@@ -41,7 +41,7 @@ enum RepeatRule: Equatable {
     case weekly(until: Date)
 }
 
-struct ScheduleEvent: Identifiable {
+struct ScheduleEvent: Identifiable, Equatable {
     let id = UUID()
     var title: String
     var start: Date
@@ -71,7 +71,7 @@ struct ScheduleEvent: Identifiable {
 
 // MARK: - 결제
 
-struct Payment: Identifiable {
+struct Payment: Identifiable, Equatable {
     let id = UUID()
     var name: String
     var dayOfMonth: Int   // 매월 결제일
@@ -123,6 +123,23 @@ struct PaymentEntry: Identifiable {
     let payment: Payment
     let status: PaymentStatus
     var id: UUID { payment.id }
+}
+
+// MARK: - 알림
+
+/// 기기에 예약할 미리 알림 한 건
+struct Reminder: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let body: String
+    let fireDate: Date
+
+    /// 일정 시작 몇 분 전에 알릴지
+    static let eventLeadMinutes = 60
+    /// 결제일 며칠 전에 알릴지
+    static let paymentLeadDays = 1
+    /// 결제 알림을 보낼 시각 (결제일 하루 전 오전 9시)
+    static let paymentHour = 9
 }
 
 // MARK: - 화면 표시용

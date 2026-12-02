@@ -82,6 +82,50 @@ final class ScheduleStore {
             .sorted { $0.status.daysLeft < $1.status.daysLeft }
     }
 
+    /// 지금부터 며칠 안에 울릴 미리 알림 (울릴 시각 순)
+    /// - 일정: 시작 1시간 전
+    /// - 결제: 결제일 하루 전 오전 9시
+    /// 숨긴 카테고리도 알림은 그대로 보낸다 (숨기기는 화면 표시용)
+    func reminders(from now: Date, days: Int = 30) -> [Reminder] {
+        let start = calendar.startOfDay(for: now)
+        var result: [Reminder] = []
+
+        // 알림이 오늘보다 하루 늦게 울리는 결제일까지 포함하도록 하루 더 본다
+        for offset in 0...days {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            let dayKey = Int(day.timeIntervalSince1970)
+
+            for event in events where event.occurs(on: day, calendar: calendar) {
+                let time = calendar.dateComponents([.hour, .minute], from: event.start)
+                guard let occurrence = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day),
+                      let fire = calendar.date(byAdding: .minute, value: -Reminder.eventLeadMinutes, to: occurrence)
+                else { continue }
+                result.append(Reminder(
+                    id: "event-\(event.id)-\(dayKey)",
+                    title: event.title,
+                    body: "1시간 뒤 \(DateText.time.string(from: occurrence))에 시작해요 · \(event.category.name)",
+                    fireDate: fire
+                ))
+            }
+
+            for payment in payments where calendar.isDate(day, inSameDayAs: payment.dueDate(inMonthOf: day, calendar: calendar)) {
+                guard let dayBefore = calendar.date(byAdding: .day, value: -Reminder.paymentLeadDays, to: day),
+                      let fire = calendar.date(bySettingHour: Reminder.paymentHour, minute: 0, second: 0, of: dayBefore)
+                else { continue }
+                result.append(Reminder(
+                    id: "payment-\(payment.id)-\(dayKey)",
+                    title: "내일 \(payment.name) 결제일",
+                    body: "\(DateText.short.string(from: day))에 \(payment.amountText)이 결제돼요",
+                    fireDate: fire
+                ))
+            }
+        }
+
+        return result
+            .filter { $0.fireDate > now }
+            .sorted { $0.fireDate < $1.fireDate }
+    }
+
     func visibleCount(inMonthOf month: Date) -> Int {
         calendar.daysInMonth(of: month).reduce(0) { $0 + items(on: $1).count }
     }
