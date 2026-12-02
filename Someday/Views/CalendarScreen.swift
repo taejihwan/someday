@@ -236,3 +236,10 @@ struct SquareIconButton: View {
         .accessibilityLabel(label)
     }
 }
+
+#Preview("달력만") {
+    @Previewable @State var month = Date.now
+    @Previewable @State var selected = Date.now
+    CalendarScreen(month: $month, selectedDate: $selected, onMenu: {}, onAdd: {})
+        .environment(ScheduleStore())
+}

@@ -79,6 +79,7 @@ struct ContentView: View {
                 .accessibilityHidden(!isSidebarOpen)
             }
             .toolbar(.hidden, for: .navigationBar)
+            .onAppear(perform: openDebugScreen)
             .navigationDestination(isPresented: $showPayments) {
                 PaymentsView()
                     .environment(store)
@@ -119,6 +120,16 @@ struct ContentView: View {
             }
     }
 
+    /// `-screen` 실행 옵션으로 원하는 화면을 연 채 시작 (DebugLaunch 참고)
+    private func openDebugScreen() {
+        switch DebugLaunch.screen {
+        case .sidebar: isSidebarOpen = true
+        case .add: showAddSheet = true
+        case .payments: showPayments = true
+        case .calendar, nil: break
+        }
+    }
+
     private func setSidebar(open: Bool) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
             isSidebarOpen = open
@@ -127,7 +138,13 @@ struct ContentView: View {
     }
 }
 
-#Preview {
+#Preview("캘린더") {
     ContentView()
         .environment(ScheduleStore())
+}
+
+#Preview("캘린더 · 다크") {
+    ContentView()
+        .environment(ScheduleStore())
+        .preferredColorScheme(.dark)
 }

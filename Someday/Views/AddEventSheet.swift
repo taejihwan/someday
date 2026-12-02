@@ -132,3 +132,8 @@ struct AddEventSheet: View {
         dismiss()
     }
 }
+
+#Preview("새 일정") {
+    AddEventSheet(initialDate: .now, calendar: .korean) { _ in }
+        .environment(ScheduleStore())
+}

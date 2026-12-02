@@ -26,6 +26,7 @@ struct SomedayApp: App {
 
     @MainActor
     private func rescheduleReminders() {
+        guard !DebugLaunch.skipsNotificationPrompt else { return }
         ReminderScheduler.shared.reschedule(store.reminders(from: .now), calendar: store.calendar)
     }
 }

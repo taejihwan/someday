@@ -205,3 +205,9 @@ struct ProgressBar: View {
         .animation(.easeInOut(duration: 0.4), value: progress)
     }
 }
+
+#Preview("사이드바") {
+    SidebarView(today: .now, onSelectDay: { _ in }, onShowPayments: {}, onAdd: {}, onClose: {})
+        .frame(width: 304)
+        .environment(ScheduleStore())
+}
