@@ -76,6 +76,7 @@ struct TodoListView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .listStyle(.insetGrouped)
         .navigationTitle("할 일")
         .navigationBarTitleDisplayMode(.inline)

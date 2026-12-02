@@ -204,6 +204,19 @@ final class ScheduleStore {
         todos.filter { $0.dueDate.map { calendar.isDate($0, inSameDayAs: day) } ?? false }
     }
 
+    /// 마감까지 남은 날 (오늘 0, 내일 1, 어제 -1). 마감일이 없으면 nil
+    func dDay(of todo: TodoItem, today: Date) -> Int? {
+        todo.dueDate.map { calendar.daysBetween(today, $0) }
+    }
+
+    /// 사이드바용: 이번 주 토요일까지 마감인 안 한 할 일 (마감 지난 것 포함), 마감 순
+    func weekTodos(today: Date) -> [TodoItem] {
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: today) else { return [] }
+        return todos
+            .filter { !$0.isDone && ($0.dueDate.map { $0 < week.end } ?? false) }
+            .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+    }
+
     /// 마감이 지났는데 안 한 할 일
     func overdueTodos(today: Date) -> [TodoItem] {
         let start = calendar.startOfDay(for: today)
@@ -275,14 +288,6 @@ final class ScheduleStore {
             day = next
         }
         return last
-    }
-
-    // MARK: - 오늘 · 이번 주
-
-    /// 이번 주(일요일 시작) 7일
-    func daysOfWeek(containing day: Date) -> [Date] {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: day) else { return [day] }
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
     }
 
     // MARK: - 백업
@@ -498,7 +503,7 @@ final class ScheduleStore {
         payments = [
             Payment(name: "휴대폰 요금", dayOfMonth: 25, amount: 55_000, memo: "자동이체"),
             Payment(name: "음악 스트리밍 구독", dayOfMonth: 5, amount: 10_900, memo: "체크카드"),
-            Payment(name: "클라우드 저장공간", dayOfMonth: 10, amount: 3_300),
+            Payment(name: "클라우드 저장공간", dayOfMonth: 10, amount: 3_300, colorHex: 0x7C4DDB),
             Payment(name: "교통카드 후불", dayOfMonth: 15, amount: 42_300),
             Payment(name: "도메인 연장", dayOfMonth: 20,  amount: 18_000,
                     cycle: .yearly(month: calendar.component(.month, from: base)))

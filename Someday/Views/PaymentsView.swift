@@ -198,13 +198,16 @@ struct PaymentEditorSheet: View {
     @State private var isYearly: Bool
     @State private var yearlyMonth: Int
     @State private var memo: String
+    /// nil이면 기본 색
+    @State private var colorHex: UInt32?
     @State private var confirmDelete = false
 
     init(editing: Payment?) {
         self.editing = editing
         _name = State(initialValue: editing?.name ?? "")
         _dayOfMonth = State(initialValue: editing?.dayOfMonth ?? Calendar.korean.component(.day, from: .now))
-        _amountText = State(initialValue: editing.map { String($0.amount) } ?? "")
+        _amountText = State(initialValue: editing.map { $0.amount.formatted() } ?? "")
+        _colorHex = State(initialValue: editing?.colorHex)
         var month = Calendar.korean.component(.month, from: .now)
         if case .yearly(let saved)? = editing?.cycle { month = saved }
         _isYearly = State(initialValue: editing?.isYearly ?? false)
@@ -265,13 +268,22 @@ struct PaymentEditorSheet: View {
                         TextField("0", text: $amountText)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
+                            // 입력하는 대로 쉼표를 넣어 큰 금액도 바로 읽히게 (10900 → 10,900)
+                            .onChange(of: amountText) { _, newValue in
+                                let digits = newValue.filter(\.isNumber)
+                                let formatted = Int(digits).map { $0.formatted() } ?? ""
+                                if formatted != newValue { amountText = formatted }
+                            }
                         Text("원")
                     }
-                    if let amount, amount > 0 {
-                        Text("\(amount.formatted())원")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                }
+
+                Section {
+                    PaymentColorPicker(colorHex: $colorHex)
+                } header: {
+                    Text("그래프 색")
+                } footer: {
+                    Text(colorHex == nil ? "기본: 청록, 결제일 3일 전부터 주황" : "결제일이 가까워지면 D-day 글자가 주황색으로 바뀌어요.")
                 }
 
                 Section {
@@ -287,6 +299,7 @@ struct PaymentEditorSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(editing == nil ? "결제 추가" : "결제 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -315,12 +328,61 @@ struct PaymentEditorSheet: View {
             payment.amount = amount
             payment.cycle = cycle
             payment.memo = memo.trimmingCharacters(in: .whitespaces)
+            payment.colorHex = colorHex
             store.updatePayment(payment)
         } else {
             store.addPayment(Payment(name: trimmedName, dayOfMonth: dayOfMonth, amount: amount,
-                                     cycle: cycle, memo: memo.trimmingCharacters(in: .whitespaces)))
+                                     cycle: cycle, memo: memo.trimmingCharacters(in: .whitespaces),
+                                     colorHex: colorHex))
         }
         dismiss()
+    }
+}
+
+// MARK: - 그래프 색 고르기
+
+/// 기본(자동) + 카테고리와 같은 색 목록에서 고른다
+struct PaymentColorPicker: View {
+    @Binding var colorHex: UInt32?
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 7)
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 10) {
+            swatch(nil)
+            ForEach(EventCategory.palette, id: \.self) { swatch($0) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func swatch(_ hex: UInt32?) -> some View {
+        let isOn = hex == colorHex
+        return Button {
+            colorHex = hex
+        } label: {
+            ZStack {
+                if let hex {
+                    Circle().fill(Color(hex: hex))
+                } else {
+                    // 기본: 청록 → 주황으로 바뀌는 것을 반반으로
+                    Circle().fill(Color(hex: PaymentStatus.defaultColorHex))
+                        .overlay(
+                            Circle().trim(from: 0.5, to: 1).fill(Color(hex: PaymentStatus.soonColorHex))
+                                .rotationEffect(.degrees(-45))
+                        )
+                }
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .heavy))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 34, height: 34)
+            .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(hex == nil ? "기본 색" : "색 \(String(hex!, radix: 16))")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

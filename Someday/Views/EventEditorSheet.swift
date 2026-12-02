@@ -194,6 +194,7 @@ struct EventEditorSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(isEditing ? "일정 수정" : "새 일정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

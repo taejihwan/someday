@@ -44,6 +44,8 @@ struct BackupFile: Codable, Equatable {
         var yearlyMonth: Int?
         var memo: String?
         var paidDueDates: [Date]?
+        /// 그래프 색 "#0E8F9A" (기본 색이면 없음)
+        var color: String?
     }
 
     struct Todo: Codable, Equatable {
@@ -87,7 +89,8 @@ struct BackupFile: Codable, Equatable {
             if case .yearly(let month) = payment.cycle { yearlyMonth = month }
             return Payment(id: payment.id, name: payment.name, dayOfMonth: payment.dayOfMonth, amount: payment.amount,
                            yearlyMonth: yearlyMonth, memo: payment.memo.isEmpty ? nil : payment.memo,
-                           paidDueDates: payment.paidDueDates.isEmpty ? nil : payment.paidDueDates.sorted())
+                           paidDueDates: payment.paidDueDates.isEmpty ? nil : payment.paidDueDates.sorted(),
+                           color: payment.colorHex.map { String(format: "#%06X", $0) })
         }
         todos = store.todos.map {
             Todo(id: $0.id, title: $0.title, dueDate: $0.dueDate, isDone: $0.isDone, doneAt: $0.doneAt, createdAt: $0.createdAt)
@@ -133,7 +136,8 @@ struct BackupFile: Codable, Equatable {
                     dayOfMonth: min(max(payment.dayOfMonth, 1), 31), amount: payment.amount,
                     cycle: payment.yearlyMonth.flatMap { (1...12).contains($0) ? PaymentCycle.yearly(month: $0) : nil } ?? .monthly,
                     memo: payment.memo ?? "",
-                    paidDueDates: Set(payment.paidDueDates ?? [])
+                    paidDueDates: Set(payment.paidDueDates ?? []),
+                    colorHex: payment.color.flatMap(Self.hex(from:))
                 )
             },
             todos: (todos ?? []).map {

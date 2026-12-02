@@ -38,12 +38,9 @@ struct CategoryManagerView: View {
             List {
                 Section {
                     ForEach(store.categories) { category in
-                        Button {
-                            editing = category
-                        } label: {
-                            row(category, count: store.eventCount(categoryID: category.id))
-                        }
-                        .buttonStyle(.plain)
+                        row(category, count: store.eventCount(categoryID: category.id))
+                            .onTapGesture { editing = category }
+                            .accessibilityAddTraits(.isButton)
                         .swipeActions(edge: .trailing) {
                             if store.categories.count > 1 {
                                 Button("삭제", role: .destructive) { requestDelete(category) }
@@ -58,7 +55,7 @@ struct CategoryManagerView: View {
                         Label("새 카테고리", systemImage: "plus.circle.fill")
                     }
                 } footer: {
-                    Text("눌러서 이름과 색을 바꾸고, 왼쪽으로 밀어서 지워요. 지운 카테고리의 일정은 맨 위 카테고리로 옮겨져요.")
+                    Text("눌러서 이름과 색을 바꾸고, 눈 모양을 눌러 달력에서 숨기거나 보이게 하고, 왼쪽으로 밀어서 지워요. 지운 카테고리의 일정은 맨 위 카테고리로 옮겨져요.")
                 }
 
                 Section {
@@ -111,7 +108,18 @@ struct CategoryManagerView: View {
             Text("\(count)개")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            let isVisible = store.isVisible(category.id)
+            Button {
+                withAnimation { store.toggle(category.id) }
+            } label: {
+                Image(systemName: isVisible ? "eye" : "eye.slash")
+                    .foregroundStyle(isVisible ? Color.accentBlue : Color.secondary)
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isVisible ? "\(category.name) 숨기기" : "\(category.name) 보이기")
         }
+        .opacity(store.isVisible(category.id) ? 1 : 0.5)
         .frame(minHeight: 36)
         .contentShape(Rectangle())
     }
@@ -212,6 +220,7 @@ struct CategoryEditorSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(editing == nil ? "새 카테고리" : "카테고리 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -4,6 +4,8 @@ struct CalendarScreen: View {
     @Environment(ScheduleStore.self) private var store
     @Binding var month: Date
     @Binding var selectedDate: Date
+    /// false: 달력만 화면 가득 (칸에 일정 제목) / true: 달력이 작아지고 아래에 그날 일정
+    @Binding var isDayOpen: Bool
     var onMenu: () -> Void
     var onAdd: () -> Void
     var onEdit: (UUID, Date) -> Void = { _, _ in }
@@ -20,17 +22,61 @@ struct CalendarScreen: View {
     private let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                header
-                weekdayRow
-                monthGrid
-                Divider().padding(.vertical, 4)
-                selectedDayHeader
-                selectedDayList
+        VStack(spacing: 10) {
+            header
+            weekdayRow
+            monthGrid
+                .frame(maxHeight: isDayOpen ? nil : .infinity, alignment: .top)
+                // 아래 목록이 열려도 달력은 줄어들지 않고 제 높이를 지킨다 (점·막대가 잘리지 않게)
+                .fixedSize(horizontal: false, vertical: isDayOpen)
+            if isDayOpen {
+                dayPanel
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, isDayOpen ? 0 : 8)
+    }
+
+    /// 날짜를 누르면 아래에서 올라오는 그날 일정 (위로 스크롤, 아래로 끌거나 ⌄를 누르면 닫힘)
+    private var dayPanel: some View {
+        VStack(spacing: 0) {
+            // 손잡이 + 날짜 제목: 아래로 끌면 닫힘 (목록 스크롤과 겹치지 않게 여기에만)
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color(.systemGray4))
+                    .frame(width: 36, height: 5)
+                    .padding(.vertical, 6)
+                    .accessibilityHidden(true)
+                selectedDayHeader
+                    .padding(.bottom, 10)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 10).onEnded { value in
+                    if value.translation.height > 40 { setDayOpen(false) }
+                }
+            )
+            ScrollView {
+                selectedDayList
+                    .padding(.bottom, 24)
+            }
+        }
+    }
+
+    private func setDayOpen(_ open: Bool) {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { isDayOpen = open }
+    }
+
+    /// 날짜를 누르면: 닫혀 있으면 열고, 열린 채 같은 날을 다시 누르면 닫고, 다른 날이면 그날로
+    private func select(_ day: Date) {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+            if isDayOpen && calendar.isDate(day, inSameDayAs: selectedDate) {
+                isDayOpen = false
+            } else {
+                selectedDate = day
+                isDayOpen = true
+            }
         }
     }
 
@@ -90,11 +136,13 @@ struct CalendarScreen: View {
                 WeekRow(
                     week: weeks[index],
                     spans: store.weekSpans(week: weeks[index]),
-                    selectedDate: selectedDate,
+                    selectedDate: isDayOpen ? selectedDate : nil,
+                    expanded: !isDayOpen,
                     calendar: calendar,
                     items: { store.items(on: $0) },
-                    onSelect: { selectedDate = $0 }
+                    onSelect: select
                 )
+                .frame(maxHeight: isDayOpen ? nil : .infinity)
             }
         }
     }
@@ -118,6 +166,16 @@ struct CalendarScreen: View {
             Text("일정 \(selectedDayItems.count)개")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            Button {
+                setDayOpen(false)
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Color(.secondarySystemBackground)))
+            }
+            .accessibilityLabel("달력 크게 보기")
         }
     }
 
@@ -213,7 +271,10 @@ struct CalendarScreen: View {
 struct WeekRow: View {
     let week: [Date?]
     let spans: [WeekSpan]
-    let selectedDate: Date
+    /// 열려 있을 때만 선택 표시
+    let selectedDate: Date?
+    /// 달력만 크게 보일 때: 칸이 커지고 점 대신 일정 제목
+    var expanded = false
     let calendar: Calendar
     let items: (Date) -> [DayItem]
     let onSelect: (Date) -> Void
@@ -225,22 +286,28 @@ struct WeekRow: View {
 
     private var laneCount: Int { (spans.map(\.lane).max() ?? -1) + 1 }
     private var barAreaHeight: CGFloat { CGFloat(laneCount) * (Self.barHeight + Self.barSpacing) }
+    /// 큰 달력에서 칸마다 보여 줄 제목 수 (여러 날 막대가 많으면 줄임)
+    private var labelLimit: Int { max(1, 3 - laneCount) }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(week.indices, id: \.self) { column in
                 if let day = week[column] {
                     let dayItems = items(day)
+                    let singleDay = dayItems.filter { !$0.isMultiDay }
                     DayCell(
                         day: day,
                         column: column,
-                        isSelected: calendar.isDate(day, inSameDayAs: selectedDate),
+                        isSelected: selectedDate.map { calendar.isDate(day, inSameDayAs: $0) } ?? false,
                         isToday: calendar.isDateInToday(day),
                         holiday: KoreanHolidays.name(on: day, calendar: calendar),
                         // 여러 날 일정은 막대로 그리므로 점에서는 뺀다
-                        dotColors: dayItems.filter { !$0.isMultiDay }.prefix(3).map(\.category.color),
+                        dotColors: singleDay.prefix(3).map(\.category.color),
                         itemCount: dayItems.count,
                         barAreaHeight: barAreaHeight,
+                        labels: expanded ? singleDay : [],
+                        labelLimit: labelLimit,
+                        expanded: expanded,
                         calendar: calendar
                     ) {
                         onSelect(day)
@@ -250,6 +317,7 @@ struct WeekRow: View {
                 }
             }
         }
+        .frame(maxHeight: expanded ? .infinity : nil, alignment: .top)
         .overlay(alignment: .topLeading) {
             GeometryReader { proxy in
                 let columnWidth = proxy.size.width / 7
@@ -307,6 +375,10 @@ struct DayCell: View {
     let dotColors: [Color]
     var itemCount = 0
     var barAreaHeight: CGFloat = 0
+    /// 큰 달력에서 보여 줄 하루 일정 (점 대신 제목)
+    var labels: [DayItem] = []
+    var labelLimit = 3
+    var expanded = false
     let calendar: Calendar
     let action: () -> Void
 
@@ -316,6 +388,35 @@ struct DayCell: View {
         if column == 0 || holiday != nil { return .holidayText }
         if column == 6 { return .accentBlue }
         return .primary
+    }
+
+    /// 칸 안의 일정 제목들. 넘치면 마지막 줄을 "+n"으로
+    private var labelList: some View {
+        let overflow = labels.count > labelLimit
+        let shown = overflow ? Array(labels.prefix(labelLimit - 1)) : labels
+        return VStack(spacing: 2) {
+            ForEach(shown) { item in
+                Text(item.title)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 3)
+                    .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(item.category.color.opacity(0.2)))
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 1).fill(item.category.color).frame(width: 2)
+                    }
+            }
+            if overflow {
+                Text("+\(labels.count - shown.count)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 3)
+            }
+        }
+        .padding(.horizontal, 2)
+        .padding(.top, 2)
     }
 
     private var accessibilityText: String {
@@ -344,15 +445,20 @@ struct DayCell: View {
                 // 여러 날 일정 막대가 들어갈 자리
                 Color.clear.frame(height: barAreaHeight)
 
-                HStack(spacing: 3) {
-                    ForEach(dotColors.indices, id: \.self) { index in
-                        Circle().fill(dotColors[index]).frame(width: 5, height: 5)
+                if expanded {
+                    labelList
+                } else {
+                    HStack(spacing: 3) {
+                        ForEach(dotColors.indices, id: \.self) { index in
+                            Circle().fill(dotColors[index]).frame(width: 5, height: 5)
+                        }
                     }
+                    .frame(height: 5)
+                    .padding(.top, 1)
                 }
-                .frame(height: 5)
-                .padding(.top, 1)
             }
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: 52, maxHeight: expanded ? .infinity : nil, alignment: .top)
+            .clipped()
             .padding(.top, WeekRow.topPadding)
             .padding(.bottom, 4)
             .contentShape(Rectangle())
@@ -510,6 +616,7 @@ struct SquareIconButton: View {
 #Preview("달력만") {
     @Previewable @State var month = Date.now
     @Previewable @State var selected = Date.now
-    CalendarScreen(month: $month, selectedDate: $selected, onMenu: {}, onAdd: {})
+    @Previewable @State var isOpen = false
+    CalendarScreen(month: $month, selectedDate: $selected, isDayOpen: $isOpen, onMenu: {}, onAdd: {})
         .environment(ScheduleStore())
 }

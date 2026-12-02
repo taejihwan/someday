@@ -77,6 +77,17 @@ struct PaymentTests {
         #expect(store.paymentEntries(today: today).first?.status.isPaid == false)
     }
 
+    @Test("그래프 색: 고른 색이 있으면 그 색, 임박 표시는 그대로")
+    func graphColor() {
+        var payment = Payment(name: "음악", dayOfMonth: 5, amount: 10_900)
+        let today = date(2026, 12, 2)
+        #expect(payment.status(today: today, calendar: seoul).colorHex == nil)
+        payment.colorHex = 0xD43F8D
+        let status = payment.status(today: today, calendar: seoul)
+        #expect(status.colorHex == 0xD43F8D)
+        #expect(status.isSoon, "3일 남음 → 임박 표시는 그대로")
+    }
+
     @Test("결제 알림은 하루 전 오전 9시")
     func paymentReminderTime() {
         let store = emptyStore()

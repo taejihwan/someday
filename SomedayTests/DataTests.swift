@@ -15,7 +15,7 @@ struct DataTests {
         store.add(ScheduleEvent(title: "여행", start: date(2026, 12, 19, 8), categoryID: "personal",
                                 endDay: date(2026, 12, 22), externalID: "ek:abc@1"))
         store.addPayment(Payment(name: "도메인", dayOfMonth: 5, amount: 18_000, cycle: .yearly(month: 3),
-                                 memo: "카드", paidDueDates: [date(2027, 3, 5)]))
+                                 memo: "카드", paidDueDates: [date(2027, 3, 5)], colorHex: 0xD43F8D))
         store.addTodo(TodoItem(title: "책 반납", dueDate: date(2026, 12, 3), createdAt: date(2026, 12, 1)))
         store.addTodo(TodoItem(title: "끝난 일", isDone: true, doneAt: date(2026, 12, 2), createdAt: date(2026, 12, 1)))
         store.hiddenCategoryIDs = ["gym"]
@@ -117,6 +117,39 @@ struct DataTests {
         #expect(store.todos.isEmpty)
     }
 
+    @Test("V2로 저장된 데이터를 V3 앱이 열면 결제 색은 기본(nil)으로")
+    @MainActor
+    func migrationFromV2() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("someday-migration-v2-\(UUID().uuidString).store")
+        let paymentID = UUID()
+        let todoID = UUID()
+
+        do {
+            let schema = Schema(versionedSchema: SomedaySchemaV2.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            context.insert(SomedaySchemaV2.CategoryRecord(id: "lecture", name: "수업", colorHex: 0x2F6BFF, order: 0))
+            context.insert(SomedaySchemaV2.PaymentRecord(id: paymentID, name: "도메인", dayOfMonth: 5, amount: 18_000,
+                                                         yearlyMonth: 3, memo: "카드", paidDueDates: [date(2027, 3, 5)]))
+            context.insert(SomedaySchemaV2.TodoRecord(id: todoID, title: "책 반납", dueDate: date(2026, 12, 3),
+                                                      isDone: false, doneAt: nil, createdAt: date(2026, 12, 1)))
+            try context.save()
+        }
+
+        let persistence = PersistenceController(url: url)
+        #expect(!persistence.isInMemory)
+        let store = emptyStore()
+        persistence.load(into: store)
+        let payment = store.payments.first
+        #expect(payment?.id == paymentID)
+        #expect(payment?.cycle == .yearly(month: 3))
+        #expect(payment?.memo == "카드")
+        #expect(payment?.paidDueDates == [date(2027, 3, 5)])
+        #expect(payment?.colorHex == nil)
+        #expect(store.todos.map(\.id) == [todoID])
+    }
+
     @Test("기본 캘린더 일정 변환: 하루 종일 여러 날, 자정에 끝나는 일정")
     func calendarConversion() {
         // 하루 종일 3일 (EventKit은 마지막 날 23:59:59를 끝으로 준다)
@@ -132,6 +165,32 @@ struct DataTests {
         #expect(night.title == "(제목 없음)")
         #expect(!night.isMultiDay(calendar: seoul))
         #expect(night.start == date(2026, 12, 3, 22))
+    }
+
+    @Test("할 일 D-day: 오늘 D-day, 내일 D-1, 어제 D+1")
+    func todoDDay() {
+        let store = emptyStore()
+        let today = date(2026, 12, 2, 15)
+        #expect(store.dDay(of: TodoItem(title: "a", dueDate: date(2026, 12, 2)), today: today) == 0)
+        #expect(store.dDay(of: TodoItem(title: "b", dueDate: date(2026, 12, 3)), today: today) == 1)
+        #expect(store.dDay(of: TodoItem(title: "c", dueDate: date(2026, 12, 1)), today: today) == -1)
+        #expect(store.dDay(of: TodoItem(title: "d"), today: today) == nil)
+        #expect(TodoItem.dDayText(0) == "D-day")
+        #expect(TodoItem.dDayText(3) == "D-3")
+        #expect(TodoItem.dDayText(-2) == "D+2")
+    }
+
+    @Test("사이드바 이번 주 할 일: 토요일까지 마감 + 지난 것, 완료·마감 없음·다음 주는 빼고 마감 순")
+    func weekTodos() {
+        let store = emptyStore()
+        // 2026-12-02(수) 주: 11/29(일) ~ 12/5(토)
+        store.addTodo(TodoItem(title: "토요일", dueDate: date(2026, 12, 5)))
+        store.addTodo(TodoItem(title: "지난주", dueDate: date(2026, 11, 25)))
+        store.addTodo(TodoItem(title: "다음 주 일요일", dueDate: date(2026, 12, 6)))
+        store.addTodo(TodoItem(title: "마감 없음"))
+        store.addTodo(TodoItem(title: "끝남", dueDate: date(2026, 12, 3), isDone: true))
+        store.addTodo(TodoItem(title: "오늘", dueDate: date(2026, 12, 2)))
+        #expect(store.weekTodos(today: date(2026, 12, 2, 9)).map(\.title) == ["지난주", "오늘", "토요일"])
     }
 
     @Test("할 일: 마감 지난 것만, 완료하면 빠짐")
