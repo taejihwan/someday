@@ -13,6 +13,7 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 
 ## 빌드
 - macOS + Xcode에서만 빌드된다. Linux 환경에서는 빌드/실행 확인을 할 수 없으니 변경 후 사용자에게 Xcode에서 확인을 요청한다.
+- GitHub Actions(`.github/workflows/build.yml`)가 PR마다 빌드하므로, 푸시 후 Actions 결과로도 빌드 여부를 확인할 수 있다. 스킴은 `Someday.xcodeproj/xcshareddata`에 공유돼 있다.
 - `xcodebuild -project Someday.xcodeproj -scheme Someday -destination 'platform=iOS Simulator,name=iPhone 16' build`
 
 ## 다음 작업 후보

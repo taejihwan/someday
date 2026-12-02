@@ -1,5 +1,7 @@
 # Someday
 
+[![빌드](https://github.com/taejihwan/someday/actions/workflows/build.yml/badge.svg)](https://github.com/taejihwan/someday/actions/workflows/build.yml)
+
 나만의 iOS 일정관리 앱 (SwiftUI, iPhone 전용, iOS 17+)
 
 ## 기능
@@ -18,6 +20,11 @@
 1. `Someday.xcodeproj`를 Xcode 16 이상에서 열기
 2. Signing & Capabilities에서 Team 선택
 3. iPhone 시뮬레이터로 실행
+
+## GitHub
+- **빌드 자동 확인**: `main`에 푸시하거나 PR을 열면 GitHub Actions(macOS)가 시뮬레이터용으로 빌드 (`.github/workflows/build.yml`)
+- **이슈 / PR 양식**: 버그 제보, 기능 제안, PR 체크리스트 (`.github/`)
+- **Dependabot**: 워크플로의 Actions 버전을 매달 확인
 
 ## 구조
 ```
