@@ -21,9 +21,17 @@
 2. Signing & Capabilities에서 Team 선택
 3. iPhone 시뮬레이터로 실행
 
+## 화면 보면서 작업하기
+- **Xcode 프리뷰**: 각 화면 파일 아래 `#Preview` (캘린더, 다크 모드, 사이드바, 새 일정, 결제일). 파일을 열고 ⌥⌘↩로 캔버스 열기
+- **특정 화면으로 바로 실행** (Debug 빌드만): Xcode에서 Product → Scheme → Edit Scheme → Run → Arguments에 `-screen sidebar` 추가
+  - `calendar` · `sidebar` · `add` · `payments`
+  - 이 옵션으로 켜면 알림 권한 창은 뜨지 않음
+- **스크린샷 한 번에 찍기** (Mac): `scripts/screenshots.sh` → `screenshots/` 폴더에 8장
+
 ## GitHub
 - **빌드 자동 확인**: `main`에 푸시하거나 PR을 열면 GitHub Actions(macOS)가 시뮬레이터용으로 빌드 (`.github/workflows/build.yml`)
 - **이슈 / PR 양식**: 버그 제보, 기능 제안, PR 체크리스트 (`.github/`)
+- **화면 스크린샷**: 앱 코드를 푸시하면 시뮬레이터(iPhone 16)에서 화면별 라이트/다크 스크린샷을 찍어 Actions 실행 페이지의 **Artifacts → screenshots**에 올림 (`.github/workflows/screenshots.yml`)
 - **Dependabot**: 워크플로의 Actions 버전을 매달 확인
 
 ## 구조
@@ -36,6 +44,8 @@ Someday/
 ├── Store/
 │   ├── ScheduleStore.swift    데이터 보관 + 조회 (@Observable), 미리 알림 계산
 │   └── ReminderScheduler.swift  미리 알림을 iOS 로컬 알림으로 예약
+├── Debug/
+│   └── DebugLaunch.swift      -screen 실행 옵션 (Debug 빌드 전용)
 ├── Views/
 │   ├── ContentView.swift      캘린더 + 사이드바 드로어, 스와이프 제스처
 │   ├── CalendarScreen.swift   달력, 날짜 칸, 일정 줄
