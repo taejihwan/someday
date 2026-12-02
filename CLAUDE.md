@@ -21,6 +21,7 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - macOS + Xcode에서만 빌드된다. Linux 환경에서는 빌드/실행 확인을 할 수 없으니 변경 후 사용자에게 Xcode에서 확인을 요청한다.
 - GitHub Actions(`.github/workflows/build.yml`)가 PR마다 빌드하므로, 푸시 후 Actions 결과로도 빌드 여부를 확인할 수 있다. 스킴은 `Someday.xcodeproj/xcshareddata`에 공유돼 있다.
 - 화면 확인: 앱 코드를 푸시하면 `화면 스크린샷` 워크플로가 화면별 라이트/다크 PNG를 `screenshots` 브랜치의 `<브랜치 이름에서 /를 -로 바꾼 폴더>/`에 올린다. 워크플로가 끝나면 `git fetch origin screenshots`로 받아 `git show FETCH_HEAD:<폴더>/light-calendar.png > 파일`처럼 꺼내 직접 보고, UI를 바꿨으면 사용자에게도 보여 준다. (폴더 README의 커밋 SHA로 최신인지 확인) 새 화면을 만들면 `DebugLaunch.Screen`과 `scripts/screenshots.sh`의 `SCREENS`에 추가한다.
+- 아이폰 설치: 사용자는 Mac이 없어서 `아이폰 설치 파일 (IPA)` 워크플로(`scripts/build-ipa.sh`)가 만든 서명 없는 ipa를 AltStore로 설치한다 (`docs/ALTSTORE.md`). 무료 Apple ID 서명이므로 유료 계정이 필요한 기능(푸시 알림, iCloud, App Groups 등 capability)은 추가하지 않는다. 로컬 알림은 괜찮다.
 - `xcodebuild -project Someday.xcodeproj -scheme Someday -destination 'platform=iOS Simulator,name=iPhone 16' build`
 
 ## 다음 작업 후보
