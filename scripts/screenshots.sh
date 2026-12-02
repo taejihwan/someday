@@ -5,7 +5,7 @@ set -euo pipefail
 
 OUT="${1:-screenshots}"
 BUNDLE_ID="com.taejihwan.someday"
-SCREENS=(calendar sidebar add edit payments paymentsManage categories holiday)
+SCREENS=(calendar sidebar add edit payments paymentsManage categories holiday agenda todos search settings)
 DEVICE_NAME="Someday Screenshots"
 
 mkdir -p "$OUT"
@@ -31,6 +31,26 @@ xcrun simctl install "$UDID" "$APP"
 # 상태 표시줄 고정 (시간 9:41, 배터리 가득)
 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
   --cellularBars 4 --wifiBars 3 --dataNetwork wifi
+
+# 저장 기능 확인: 일정을 하나 추가하고 앱을 완전히 끈 뒤 다시 켜서 남아 있는지 본다
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -persist YES -smokeAdd YES >/dev/null
+sleep 4
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+sleep 1
+STORE="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Application Support/default.store"
+if sqlite3 "$STORE" "SELECT ZTITLE FROM ZEVENTRECORD;" 2>/dev/null | grep -q "저장 확인용 일정"; then
+  echo "✅ 저장 확인: 앱을 껐다 켜도 일정이 디스크(SwiftData)에 남아 있음" | tee "$OUT/persistence.txt"
+else
+  echo "❌ 저장 확인 실패: 저장소에서 일정을 찾지 못함 ($STORE)" | tee "$OUT/persistence.txt"
+  ls -la "$(dirname "$STORE")" || true
+fi
+for appearance in light dark; do
+  xcrun simctl ui "$UDID" appearance "$appearance"
+  xcrun simctl launch "$UDID" "$BUNDLE_ID" -screen calendar -persist YES >/dev/null
+  sleep 3
+  xcrun simctl io "$UDID" screenshot "$OUT/${appearance}-persistence.png" >/dev/null
+  xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+done
 
 for appearance in light dark; do
   xcrun simctl ui "$UDID" appearance "$appearance"

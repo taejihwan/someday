@@ -30,6 +30,10 @@ for attempt in 1 2 3; do
     echo
     echo "커밋 \`${SHA:0:7}\` · $(date -u '+%Y-%m-%d %H:%M UTC')"
     echo
+    if [ -f "$SRC/persistence.txt" ]; then
+      cat "$SRC/persistence.txt"
+      echo
+    fi
     echo "| 라이트 | 다크 |"
     echo "|---|---|"
     for light in "$SRC"/light-*.png; do

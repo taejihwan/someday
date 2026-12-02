@@ -8,6 +8,7 @@ struct CalendarScreen: View {
     var onAdd: () -> Void
     var onEdit: (UUID, Date) -> Void = { _, _ in }
     var onShowPayments: () -> Void = {}
+    var onSearch: () -> Void = {}
 
     /// 스와이프로 지우려는 반복 일정 (이 일정만 / 이후 모두를 물어봄)
     @State private var repeatToDelete: UUID?
@@ -43,15 +44,17 @@ struct CalendarScreen: View {
 
             HStack(spacing: 4) {
                 Button { changeMonth(-1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                    Image(systemName: "chevron.left").frame(width: 34, height: 44)
                 }
                 .accessibilityLabel("이전 달")
 
                 Text(DateText.month.string(from: month))
                     .font(.title3.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)   // 버튼이 늘어도 한 줄로
 
                 Button { changeMonth(1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                    Image(systemName: "chevron.right").frame(width: 34, height: 44)
                 }
                 .accessibilityLabel("다음 달")
             }
@@ -59,7 +62,10 @@ struct CalendarScreen: View {
 
             Spacer()
 
-            SquareIconButton(systemName: "plus", label: "새 일정 추가", filled: true, action: onAdd)
+            HStack(spacing: 8) {
+                SquareIconButton(systemName: "magnifyingglass", label: "일정 검색", action: onSearch)
+                SquareIconButton(systemName: "plus", label: "새 일정 추가", filled: true, action: onAdd)
+            }
         }
         .padding(.top, 8)
     }

@@ -61,7 +61,7 @@ struct PaymentsView: View {
     @ViewBuilder
     private var statusTab: some View {
         let entries = store.paymentEntries(today: today)
-        let total = entries.reduce(0) { $0 + $1.payment.amount }
+        let monthly = entries.reduce(0) { $0 + $1.payment.monthlyAmount }
 
         if entries.isEmpty {
             emptyState
@@ -69,13 +69,15 @@ struct PaymentsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let hero = entries.first(where: { $0.id == selectedID }) ?? entries.first {
-                        HeroCard(entry: hero)
+                        HeroCard(entry: hero) {
+                            withAnimation { store.togglePaid(paymentID: hero.payment.id, today: today) }
+                        }
                     }
 
                     HStack(alignment: .firstTextBaseline) {
                         Text("결제 일정").font(.headline)
                         Spacer()
-                        Text("\(entries.count)건 · 월 \(total.formatted())원")
+                        Text("\(entries.count)건 · 월 \(monthly.formatted())원 · 연 \((monthly * 12).formatted())원")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -102,8 +104,11 @@ struct PaymentsView: View {
 
     @ViewBuilder
     private var manageTab: some View {
-        let sorted = store.payments.sorted { $0.dayOfMonth < $1.dayOfMonth }
-        let total = sorted.reduce(0) { $0 + $1.amount }
+        let sorted = store.payments.sorted {
+            ($0.isYearly ? 1 : 0, $0.dayOfMonth) < ($1.isYearly ? 1 : 0, $1.dayOfMonth)
+        }
+        let monthly = sorted.reduce(0) { $0 + $1.monthlyAmount }
+        let yearly = sorted.reduce(0) { $0 + $1.yearlyAmount }
 
         List {
             Section {
@@ -112,11 +117,19 @@ struct PaymentsView: View {
                         editing = payment
                     } label: {
                         HStack(spacing: 12) {
-                            Text("\(payment.dayOfMonth)일")
+                            Text(shortDay(payment))
                                 .font(.subheadline.bold())
                                 .foregroundStyle(EventCategory.payment.color)
-                                .frame(width: 40, alignment: .leading)
-                            Text(payment.name)
+                                .frame(width: 48, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(payment.name)
+                                if !payment.memo.isEmpty || payment.isYearly {
+                                    Text([payment.isYearly ? "매년" : nil, payment.memo.isEmpty ? nil : payment.memo]
+                                        .compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer()
                             Text(payment.amountText)
                                 .font(.subheadline)
@@ -142,12 +155,20 @@ struct PaymentsView: View {
                     Label("결제 추가", systemImage: "plus.circle.fill")
                 }
             } header: {
-                Text("매월 \(sorted.count)건 · 월 \(total.formatted())원")
+                Text("\(sorted.count)건 · 월 \(monthly.formatted())원 · 연 \(yearly.formatted())원")
             } footer: {
-                Text("눌러서 수정하고, 왼쪽으로 밀어서 지워요. 결제일 하루 전 오전 9시에 알림이 와요.")
+                Text("눌러서 수정하고, 왼쪽으로 밀어서 지워요. 결제일 하루 전 오전 9시에 알림이 와요 (결제 완료로 표시한 회차는 빼고). 매년 결제는 12로 나눠 월 합계에 넣어요.")
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    /// 목록 왼쪽 날짜: "5일" 또는 "3/5"
+    private func shortDay(_ payment: Payment) -> String {
+        switch payment.cycle {
+        case .monthly: "\(payment.dayOfMonth)일"
+        case .yearly(let month): "\(month)/\(payment.dayOfMonth)"
+        }
     }
 
     private var emptyState: some View {
@@ -174,6 +195,9 @@ struct PaymentEditorSheet: View {
     @State private var name: String
     @State private var dayOfMonth: Int
     @State private var amountText: String
+    @State private var isYearly: Bool
+    @State private var yearlyMonth: Int
+    @State private var memo: String
     @State private var confirmDelete = false
 
     init(editing: Payment?) {
@@ -181,7 +205,14 @@ struct PaymentEditorSheet: View {
         _name = State(initialValue: editing?.name ?? "")
         _dayOfMonth = State(initialValue: editing?.dayOfMonth ?? Calendar.korean.component(.day, from: .now))
         _amountText = State(initialValue: editing.map { String($0.amount) } ?? "")
+        var month = Calendar.korean.component(.month, from: .now)
+        if case .yearly(let saved)? = editing?.cycle { month = saved }
+        _isYearly = State(initialValue: editing?.isYearly ?? false)
+        _yearlyMonth = State(initialValue: month)
+        _memo = State(initialValue: editing?.memo ?? "")
     }
+
+    private var cycle: PaymentCycle { isYearly ? .yearly(month: yearlyMonth) : .monthly }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
     /// 숫자만 남긴 금액 ("10,900" → 10900)
@@ -196,18 +227,36 @@ struct PaymentEditorSheet: View {
                 }
 
                 Section {
-                    Picker("매월", selection: $dayOfMonth) {
-                        ForEach(1...31, id: \.self) { day in
-                            Text("\(day)일").tag(day)
-                        }
+                    Picker("주기", selection: $isYearly) {
+                        Text("매월").tag(false)
+                        Text("매년").tag(true)
                     }
-                    .pickerStyle(.wheel)
+                    .pickerStyle(.segmented)
+
+                    HStack(spacing: 0) {
+                        if isYearly {
+                            Picker("월", selection: $yearlyMonth) {
+                                ForEach(1...12, id: \.self) { month in
+                                    Text("\(month)월").tag(month)
+                                }
+                            }
+                            .pickerStyle(.wheel)
+                        }
+                        Picker("일", selection: $dayOfMonth) {
+                            ForEach(1...31, id: \.self) { day in
+                                Text("\(day)일").tag(day)
+                            }
+                        }
+                        .pickerStyle(.wheel)
+                    }
                     .frame(height: 120)
                 } header: {
                     Text("결제일")
                 } footer: {
                     if dayOfMonth >= 29 {
                         Text("\(dayOfMonth)일이 없는 달은 그달 마지막 날에 결제돼요.")
+                    } else if isYearly {
+                        Text("매년 \(yearlyMonth)월 \(dayOfMonth)일에 결제돼요.")
                     }
                 }
 
@@ -223,6 +272,12 @@ struct PaymentEditorSheet: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                }
+
+                Section {
+                    TextField("예: 신한카드, 자동이체", text: $memo)
+                } header: {
+                    Text("메모 (결제 수단 등)")
                 }
 
                 if editing != nil {
@@ -258,9 +313,12 @@ struct PaymentEditorSheet: View {
             payment.name = trimmedName
             payment.dayOfMonth = dayOfMonth
             payment.amount = amount
+            payment.cycle = cycle
+            payment.memo = memo.trimmingCharacters(in: .whitespaces)
             store.updatePayment(payment)
         } else {
-            store.addPayment(Payment(name: trimmedName, dayOfMonth: dayOfMonth, amount: amount))
+            store.addPayment(Payment(name: trimmedName, dayOfMonth: dayOfMonth, amount: amount,
+                                     cycle: cycle, memo: memo.trimmingCharacters(in: .whitespaces)))
         }
         dismiss()
     }
@@ -270,6 +328,7 @@ struct PaymentEditorSheet: View {
 
 private struct HeroCard: View {
     let entry: PaymentEntry
+    var onTogglePaid: () -> Void = {}
 
     private var status: PaymentStatus { entry.status }
 
@@ -300,11 +359,25 @@ private struct HeroCard: View {
                 Text("다음 결제").font(.caption.bold()).foregroundStyle(.secondary)
                 Text(entry.payment.name).font(.headline)
                 Text(DateText.short.string(from: status.next)).font(.subheadline.weight(.medium))
-                Text("매월 \(entry.payment.dayOfMonth)일 · \(entry.payment.amountText)")
+                Text("\(entry.payment.cycleText) · \(entry.payment.amountText)")
                     .font(.subheadline)
                 Text("지난 결제(\(DateText.monthDay.string(from: status.previous))) 이후 \(status.daysPassed)일 지남")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if !entry.payment.memo.isEmpty {
+                    Text(entry.payment.memo)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Button(action: onTogglePaid) {
+                    Label(status.isPaid ? "결제 완료 취소" : "결제 완료로 표시",
+                          systemImage: status.isPaid ? "checkmark.circle.fill" : "circle")
+                        .font(.footnote.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(status.isPaid ? Color.secondary : EventCategory.payment.color)
+                .padding(.top, 4)
+                .accessibilityHint("이번 회차 결제 알림을 끄거나 다시 켜요")
             }
             Spacer(minLength: 0)
         }
@@ -332,7 +405,7 @@ private struct PaymentRow: View {
             ProgressBar(progress: entry.status.progress, color: entry.status.barColor)
 
             HStack {
-                Text("매월 \(entry.payment.dayOfMonth)일 · \(entry.payment.amountText)")
+                Text("\(entry.payment.cycleText) · \(entry.payment.amountText)")
                 Spacer()
                 Text(DateText.short.string(from: entry.status.next))
             }

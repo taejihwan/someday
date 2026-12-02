@@ -8,6 +8,7 @@ struct SidebarView: View {
     var onAdd: () -> Void
     var onClose: () -> Void
     var onManageCategories: () -> Void = {}
+    var onNavigate: (ContentView.Route) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,6 +16,7 @@ struct SidebarView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    menuSection
                     paymentSection
                     categorySection
                     upcomingSection
@@ -61,6 +63,45 @@ struct SidebarView: View {
         .padding(.bottom, 16)
     }
 
+    // MARK: - 메뉴
+
+    private var menuSection: some View {
+        let openTodos = store.todos.filter { !$0.isDone }.count
+        return VStack(spacing: 2) {
+            menuRow("오늘 · 이번 주", systemImage: "sun.max", route: .agenda)
+            menuRow("할 일", systemImage: "checklist", badge: openTodos > 0 ? "\(openTodos)" : nil, route: .todos)
+            menuRow("검색", systemImage: "magnifyingglass", route: .search)
+            menuRow("설정", systemImage: "gearshape", route: .settings)
+        }
+    }
+
+    private func menuRow(_ title: String, systemImage: String, badge: String? = nil, route: ContentView.Route) -> some View {
+        Button {
+            onNavigate(route)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color.accentBlue)
+                    .frame(width: 24)
+                Text(title).font(.system(size: 15))
+                Spacer()
+                if let badge {
+                    Text(badge)
+                        .font(.caption.bold())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentBlue))
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 결제 예정
 
     private var paymentSection: some View {
@@ -84,7 +125,7 @@ struct SidebarView: View {
                     }
                     ProgressBar(progress: entry.status.progress, color: entry.status.barColor, height: 6)
                         .accessibilityLabel("결제 주기의 \(Int(entry.status.progress * 100))% 지남, \(entry.status.leftText)")
-                    Text("매월 \(entry.payment.dayOfMonth)일 · \(entry.payment.amountText)")
+                    Text("\(entry.payment.cycleText) · \(entry.payment.amountText)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

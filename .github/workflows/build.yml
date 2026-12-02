@@ -1,8 +1,16 @@
 name: 빌드
 
+# 푸시할 때마다 앱을 빌드하고 단위 테스트(SomedayTests)를 돌린다.
+# 테스트: 반복 일정, 대체공휴일, 결제 남은 날짜, 백업·저장(마이그레이션) 등 틀리기 쉬운 계산
 on:
   push:
-    branches: [main]
+    branches-ignore: [screenshots]
+    paths:
+      - "Someday/**"
+      - "SomedayTests/**"
+      - "Someday.xcodeproj/**"
+      - ".github/workflows/build.yml"
+      - "scripts/run-tests.sh"
   pull_request:
   workflow_dispatch:
 
@@ -14,23 +22,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: iOS 시뮬레이터 빌드
+  test:
+    name: 빌드 + 단위 테스트
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
       - name: Xcode 버전
         run: xcodebuild -version
 
-      - name: 빌드
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project Someday.xcodeproj \
-            -scheme Someday \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO \
-            build | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
+      - name: 빌드 + 단위 테스트 (iPhone 시뮬레이터)
+        run: scripts/run-tests.sh test.log
+
+      - name: 실패하면 전체 로그 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: test.log

@@ -11,10 +11,18 @@ struct ContentView: View {
     @State private var isSidebarOpen = false
     @State private var dragX: CGFloat = 0
     @State private var showAddSheet = false
-    @State private var showPayments = false
+    @State private var path: [Route] = []
     @State private var editTarget: EditTarget?
     @State private var showCategories = false
-    @State private var paymentsTab: PaymentsView.Tab = .status
+
+    /// 캘린더에서 들어가는 화면들
+    enum Route: Hashable {
+        case payments(PaymentsView.Tab)
+        case agenda
+        case todos
+        case search
+        case settings
+    }
 
     /// 수정할 일정과 누른 날짜
     struct EditTarget: Identifiable {
@@ -36,7 +44,7 @@ struct ContentView: View {
     private var openRatio: CGFloat { (sidebarX + sidebarWidth) / sidebarWidth }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ZStack(alignment: .leading) {
                 CalendarScreen(
                     month: $month,
@@ -44,7 +52,8 @@ struct ContentView: View {
                     onMenu: { setSidebar(open: true) },
                     onAdd: { showAddSheet = true },
                     onEdit: { eventID, day in editTarget = EditTarget(eventID: eventID, day: day) },
-                    onShowPayments: { showPayments = true }
+                    onShowPayments: { path.append(.payments(.status)) },
+                    onSearch: { path.append(.search) }
                 )
 
                 // 왼쪽 가장자리 스와이프 영역
@@ -74,7 +83,7 @@ struct ContentView: View {
                     },
                     onShowPayments: {
                         setSidebar(open: false)
-                        showPayments = true
+                        path.append(.payments(.status))
                     },
                     onAdd: {
                         setSidebar(open: false)
@@ -84,6 +93,10 @@ struct ContentView: View {
                     onManageCategories: {
                         setSidebar(open: false)
                         showCategories = true
+                    },
+                    onNavigate: { route in
+                        setSidebar(open: false)
+                        path.append(route)
                     }
                 )
                 .frame(width: sidebarWidth)
@@ -96,9 +109,14 @@ struct ContentView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: openDebugScreen)
-            .navigationDestination(isPresented: $showPayments) {
-                PaymentsView(initialTab: paymentsTab)
-                    .environment(store)
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .payments(let tab): PaymentsView(initialTab: tab)
+                case .agenda: AgendaView(onSelectDay: showDay, onEdit: edit)
+                case .todos: TodoListView()
+                case .search: SearchView(onSelectDay: showDay, initialQuery: DebugLaunch.screen == .search ? "시험" : "")
+                case .settings: SettingsView()
+                }
             }
             .sheet(isPresented: $showAddSheet) {
                 EventEditorSheet(initialDate: selectedDate, calendar: store.calendar) { savedDate in
@@ -154,10 +172,12 @@ struct ContentView: View {
         switch DebugLaunch.screen {
         case .sidebar: isSidebarOpen = true
         case .add: showAddSheet = true
-        case .payments: showPayments = true
-        case .paymentsManage:
-            paymentsTab = .manage
-            showPayments = true
+        case .payments: path = [.payments(.status)]
+        case .paymentsManage: path = [.payments(.manage)]
+        case .agenda: path = [.agenda]
+        case .todos: path = [.todos]
+        case .search: path = [.search]
+        case .settings: path = [.settings]
         case .categories: showCategories = true
         case .holiday:
             // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음)
@@ -174,6 +194,17 @@ struct ContentView: View {
             }
         case .calendar, nil: break
         }
+    }
+
+    /// 다른 화면에서 날짜를 누르면 캘린더로 돌아와 그날을 보여 준다
+    private func showDay(_ day: Date) {
+        path.removeAll()
+        selectedDate = day
+        month = day
+    }
+
+    private func edit(_ eventID: UUID, _ day: Date) {
+        editTarget = EditTarget(eventID: eventID, day: day)
     }
 
     private func setSidebar(open: Bool) {

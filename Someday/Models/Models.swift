@@ -46,7 +46,8 @@ enum RepeatRule: Equatable {
 }
 
 struct ScheduleEvent: Identifiable, Equatable {
-    let id = UUID()
+    /// 저장소에서 불러올 때 원래 id를 그대로 쓰기 위해 var (평소엔 바꾸지 않음)
+    var id = UUID()
     var title: String
     var start: Date
     var categoryID: String
@@ -56,6 +57,8 @@ struct ScheduleEvent: Identifiable, Equatable {
     var endDay: Date? = nil
     /// 매주 반복 중 빠진 날 ("이 일정만" 삭제/수정한 날, 그날 0시)
     var skippedDays: Set<Date> = []
+    /// iPhone 기본 캘린더에서 가져온 일정이면 그 일정의 식별자 (다시 가져올 때 중복 방지)
+    var externalID: String? = nil
 
     var isRepeating: Bool {
         if case .weekly = repeatRule, endDay == nil { return true }
@@ -113,34 +116,79 @@ struct ScheduleEvent: Identifiable, Equatable {
 
 // MARK: - 결제
 
+/// 결제 주기
+enum PaymentCycle: Hashable {
+    case monthly
+    case yearly(month: Int)   // 매년 month월 dayOfMonth일
+}
+
 struct Payment: Identifiable, Equatable {
-    let id = UUID()
+    /// 저장소에서 불러올 때 원래 id를 그대로 쓰기 위해 var (평소엔 바꾸지 않음)
+    var id = UUID()
     var name: String
-    var dayOfMonth: Int   // 매월 결제일
+    var dayOfMonth: Int   // 결제일 (매월 또는 매년 그 달의)
     var amount: Int
+    var cycle: PaymentCycle = .monthly
+    /// 결제 수단 등 메모
+    var memo: String = ""
+    /// "결제 완료"로 표시한 회차의 결제일 (그날 0시)
+    var paidDueDates: Set<Date> = []
 
     var amountText: String { "\(amount.formatted())원" }
 
-    /// 그 달의 결제일 (31일 결제인데 30일까지인 달이면 말일로 맞춤)
-    func dueDate(inMonthOf date: Date, calendar: Calendar) -> Date {
-        calendar.date(inMonthOf: date, clampedDay: dayOfMonth)
+    var isYearly: Bool { cycle != .monthly }
+
+    /// 한 달로 나눈 금액 (매년 결제는 12로 나눔) — 월 합계용
+    var monthlyAmount: Int { isYearly ? Int((Double(amount) / 12).rounded()) : amount }
+    /// 1년 금액 — 연 합계용
+    var yearlyAmount: Int { isYearly ? amount : amount * 12 }
+
+    /// "매월 5일" / "매년 3월 5일"
+    var cycleText: String {
+        switch cycle {
+        case .monthly: "매월 \(dayOfMonth)일"
+        case .yearly(let month): "매년 \(month)월 \(dayOfMonth)일"
+        }
+    }
+
+    private var period: Calendar.Component { isYearly ? .year : .month }
+
+    /// date가 속한 달(매년 결제면 해)의 결제일. 31일 결제인데 30일까지인 달이면 말일로 맞춤.
+    func dueDate(inPeriodOf date: Date, calendar: Calendar) -> Date {
+        switch cycle {
+        case .monthly:
+            return calendar.date(inMonthOf: date, clampedDay: dayOfMonth)
+        case .yearly(let month):
+            let year = calendar.component(.year, from: date)
+            let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)) ?? date
+            return calendar.date(inMonthOf: first, clampedDay: dayOfMonth)
+        }
+    }
+
+    /// 이날이 결제일인지
+    func isDue(on day: Date, calendar: Calendar) -> Bool {
+        calendar.isDate(day, inSameDayAs: dueDate(inPeriodOf: day, calendar: calendar))
+    }
+
+    func isPaid(dueDate: Date, calendar: Calendar) -> Bool {
+        paidDueDates.contains(calendar.startOfDay(for: dueDate))
     }
 
     /// 지난 결제일 ~ 다음 결제일 사이에서 오늘이 어디쯤인지
     func status(today: Date, calendar: Calendar) -> PaymentStatus {
         let todayStart = calendar.startOfDay(for: today)
-        var next = dueDate(inMonthOf: todayStart, calendar: calendar)
-        if next < todayStart {
-            let nextMonth = calendar.date(byAdding: .month, value: 1, to: calendar.startOfMonth(for: todayStart))!
-            next = dueDate(inMonthOf: nextMonth, calendar: calendar)
+        var next = dueDate(inPeriodOf: todayStart, calendar: calendar)
+        if next < todayStart, let following = calendar.date(byAdding: period, value: 1, to: todayStart) {
+            next = dueDate(inPeriodOf: following, calendar: calendar)
         }
-        let prevMonth = calendar.date(byAdding: .month, value: -1, to: calendar.startOfMonth(for: next))!
-        let previous = dueDate(inMonthOf: prevMonth, calendar: calendar)
+        let before = calendar.date(byAdding: period, value: -1, to: next) ?? next
+        let previous = dueDate(inPeriodOf: before, calendar: calendar)
         return PaymentStatus(
             next: next,
             previous: previous,
             daysLeft: calendar.daysBetween(todayStart, next),
-            totalDays: max(1, calendar.daysBetween(previous, next))
+            totalDays: max(1, calendar.daysBetween(previous, next)),
+            isPaid: isPaid(dueDate: next, calendar: calendar)
         )
     }
 }
@@ -150,21 +198,44 @@ struct PaymentStatus {
     let previous: Date
     let daysLeft: Int
     let totalDays: Int
+    /// 다음 결제를 이미 "결제 완료"로 표시했는지
+    var isPaid = false
 
     var daysPassed: Int { totalDays - daysLeft }
     /// 0.0(방금 결제함) ~ 1.0(오늘 결제)
     var progress: Double { Double(daysPassed) / Double(totalDays) }
-    var isSoon: Bool { daysLeft <= 3 }
-    var dDayText: String { daysLeft == 0 ? "D-day" : "D-\(daysLeft)" }
-    var leftText: String { daysLeft == 0 ? "오늘 결제" : "\(daysLeft)일 남음" }
-    var barColor: Color { isSoon ? Color(hex: 0xE8730C) : Color(hex: 0x0E8F9A) }
-    var textColor: Color { isSoon ? Color(hex: 0xB35500) : Color(hex: 0x0B6F78) }
+    var isSoon: Bool { daysLeft <= 3 && !isPaid }
+    var dDayText: String { isPaid ? "완료" : daysLeft == 0 ? "D-day" : "D-\(daysLeft)" }
+    var leftText: String {
+        if isPaid { return "결제 완료" }
+        return daysLeft == 0 ? "오늘 결제" : "\(daysLeft)일 남음"
+    }
+    var barColor: Color {
+        if isPaid { return Color(hex: 0x8E8E93) }
+        return isSoon ? Color(hex: 0xE8730C) : Color(hex: 0x0E8F9A)
+    }
+    var textColor: Color {
+        if isPaid { return .secondary }
+        return isSoon ? Color.adaptive(light: 0xB35500, dark: 0xFFA05A) : Color.adaptive(light: 0x0B6F78, dark: 0x4FC8D2)
+    }
 }
 
 struct PaymentEntry: Identifiable {
     let payment: Payment
     let status: PaymentStatus
     var id: UUID { payment.id }
+}
+
+// MARK: - 할 일
+
+/// 체크리스트 항목. 마감일은 선택 (날짜만 쓰고 시간은 0시).
+struct TodoItem: Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var dueDate: Date? = nil
+    var isDone = false
+    var doneAt: Date? = nil
+    var createdAt = Date()
 }
 
 // MARK: - 알림

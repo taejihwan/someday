@@ -13,11 +13,17 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 결제 남은 기간은 `Payment.status(today:calendar:)` 한 곳에서 계산한다.
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
 - 공휴일은 `KoreanHolidays`에서만 계산한다. 음력 공휴일은 `lunarTable`(연도별 양력 날짜), 선거일 같은 그해만의 휴일은 `oneOff`에 추가한다. 대체공휴일은 규칙으로 자동 계산된다.
-- 프로젝트는 폴더 동기화(Xcode 16+)를 쓰므로 `Someday/` 안에 파일을 추가하면 `project.pbxproj`를 고칠 필요가 없다.
+- 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 지금은 V2. 저장할 필드를 추가·변경하면 이전 버전(V1, V2)은 고치지 말고 `SomedaySchemaV3`와 `SomedayMigrationPlan` 단계를 추가하고, `DataTests`에 마이그레이션 테스트를 추가한다.
+- 앱을 처음 설치하면 기본 카테고리만 있고 일정·결제는 비어 있다. 예시 데이터는 Xcode 프리뷰(`ScheduleStore()`)와 스크린샷 모드(`-screen`)에서만 쓴다.
+- 백업 파일 형식은 `BackupFile`(Backup.swift)에만 정의한다. 앱 모델과 따로이므로, 필드를 추가하면 옵셔널로 추가하고(예전 백업에는 없음) `apply(to:)`에서 기본값을 채운다.
+- Face ID 잠금(`AppLock`)과 기본 캘린더 가져오기(`CalendarImporter`)는 `Services/`에 있다. 권한 설명 문구는 `project.pbxproj`의 `INFOPLIST_KEY_NS...UsageDescription`.
+- 계산 로직(반복, 공휴일, 결제, 백업, 저장)을 바꾸면 `SomedayTests/`에 테스트를 추가한다. 테스트는 `seoul` 달력과 `date(…)` 도우미로 날짜를 만든다 (기기 시간대와 무관하게).
+- 프로젝트는 폴더 동기화(Xcode 16+)를 쓰므로 `Someday/`, `SomedayTests/` 안에 파일을 추가하면 `project.pbxproj`를 고칠 필요가 없다.
+- 빌드 번호는 IPA 워크플로가 `scripts/set-build-number.sh`로 실행 번호를 넣는다 (저장소의 값은 1로 둔다). 버전(`MARKETING_VERSION`)은 직접 올린다.
 
 ## 빌드
 - macOS + Xcode에서만 빌드된다. Linux 환경에서는 빌드/실행 확인을 할 수 없으니 변경 후 사용자에게 Xcode에서 확인을 요청한다.
-- GitHub Actions(`.github/workflows/build.yml`)가 PR마다 빌드하므로, 푸시 후 Actions 결과로도 빌드 여부를 확인할 수 있다. 스킴은 `Someday.xcodeproj/xcshareddata`에 공유돼 있다.
+- GitHub Actions(`.github/workflows/build.yml`)가 푸시·PR마다 빌드하고 단위 테스트를 돌린다. 푸시 후 결과를 확인하고, 실패하면 로그(`test.log` artifact 또는 Actions 출력)를 보고 고친다. 스킴은 `Someday.xcodeproj/xcshareddata`에 공유돼 있다.
 - 화면 확인: 앱 코드를 푸시하면 `화면 스크린샷` 워크플로가 화면별 라이트/다크 PNG를 `screenshots` 브랜치의 `<브랜치 이름에서 /를 -로 바꾼 폴더>/`에 올린다. 워크플로가 끝나면 `git fetch origin screenshots`로 받아 `git show FETCH_HEAD:<폴더>/light-calendar.png > 파일`처럼 꺼내 직접 보고, UI를 바꿨으면 사용자에게도 보여 준다. (폴더 README의 커밋 SHA로 최신인지 확인) 새 화면을 만들면 `DebugLaunch.Screen`과 `scripts/screenshots.sh`의 `SCREENS`에 추가한다.
 - 아이폰 설치: 사용자는 Mac이 없어서 `아이폰 설치 파일 (IPA)` 워크플로(`scripts/build-ipa.sh`)가 만든 서명 없는 ipa를 AltStore로 설치한다 (`docs/ALTSTORE.md`). 무료 Apple ID 서명이므로 유료 계정이 필요한 기능(푸시 알림, iCloud, App Groups 등 capability)은 추가하지 않는다. 로컬 알림은 괜찮다.
 - `xcodebuild -project Someday.xcodeproj -scheme Someday -destination 'platform=iOS Simulator,name=iPhone 16' build`

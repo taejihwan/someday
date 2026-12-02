@@ -5,14 +5,17 @@ import Observation
 final class ScheduleStore {
     var events: [ScheduleEvent] = []
     var payments: [Payment] = []
+    var todos: [TodoItem] = []
     /// 사용자가 고칠 수 있는 일정 카테고리 (결제 제외)
     var categories: [EventCategory] = EventCategory.defaults
     var hiddenCategoryIDs: Set<String> = []
     let calendar: Calendar
 
-    init(today: Date = .now, calendar: Calendar = .korean) {
+    /// - withSamples: 예시 일정·결제로 채움 (Xcode 프리뷰, 스크린샷용).
+    ///   앱은 false로 만든 뒤 `PersistenceController.load(into:)`로 저장된 데이터를 불러온다.
+    init(today: Date = .now, calendar: Calendar = .korean, withSamples: Bool = true) {
         self.calendar = calendar
-        loadSamples(today: today)
+        if withSamples { loadSamples(today: today) }
     }
 
     // MARK: - 변경
@@ -156,6 +159,144 @@ final class ScheduleStore {
         payments.removeAll { $0.id == id }
     }
 
+    /// 다음 결제를 "결제 완료"로 표시하거나 취소
+    func togglePaid(paymentID: UUID, today: Date = .now) {
+        guard let index = payments.firstIndex(where: { $0.id == paymentID }) else { return }
+        let due = calendar.startOfDay(for: payments[index].status(today: today, calendar: calendar).next)
+        if payments[index].paidDueDates.contains(due) {
+            payments[index].paidDueDates.remove(due)
+        } else {
+            payments[index].paidDueDates.insert(due)
+        }
+        // 지난 기록은 1년 치만 남긴다
+        if let cutoff = calendar.date(byAdding: .year, value: -1, to: today) {
+            payments[index].paidDueDates = payments[index].paidDueDates.filter { $0 >= cutoff }
+        }
+    }
+
+    // MARK: - 할 일
+
+    func addTodo(_ todo: TodoItem) {
+        todos.append(todo)
+    }
+
+    func updateTodo(_ todo: TodoItem) {
+        guard let index = todos.firstIndex(where: { $0.id == todo.id }) else { return }
+        todos[index] = todo
+    }
+
+    func toggleTodo(id: UUID, now: Date = .now) {
+        guard let index = todos.firstIndex(where: { $0.id == id }) else { return }
+        todos[index].isDone.toggle()
+        todos[index].doneAt = todos[index].isDone ? now : nil
+    }
+
+    func deleteTodo(id: UUID) {
+        todos.removeAll { $0.id == id }
+    }
+
+    func clearDoneTodos() {
+        todos.removeAll(where: \.isDone)
+    }
+
+    /// 그날 마감인 할 일 (완료 포함)
+    func todosDue(on day: Date) -> [TodoItem] {
+        todos.filter { $0.dueDate.map { calendar.isDate($0, inSameDayAs: day) } ?? false }
+    }
+
+    /// 마감이 지났는데 안 한 할 일
+    func overdueTodos(today: Date) -> [TodoItem] {
+        let start = calendar.startOfDay(for: today)
+        return todos
+            .filter { !$0.isDone && ($0.dueDate.map { $0 < start } ?? false) }
+            .sorted { ($0.dueDate ?? .distantPast) < ($1.dueDate ?? .distantPast) }
+    }
+
+    // MARK: - 검색
+
+    struct SearchResult: Identifiable {
+        enum Kind { case event, payment, todo }
+        let id: String
+        let kind: Kind
+        let title: String
+        let subtitle: String
+        let category: EventCategory?
+        /// 누르면 달력에서 보여 줄 날짜
+        let date: Date?
+    }
+
+    /// 일정 제목·카테고리 이름, 결제 이름·메모, 할 일 제목에서 찾는다.
+    /// 반복 일정은 오늘 이후 가장 가까운 회차 날짜를 보여 준다.
+    func search(_ query: String, today: Date = .now) -> [SearchResult] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return [] }
+        func matches(_ value: String) -> Bool { value.localizedStandardContains(text) }
+
+        var results: [SearchResult] = []
+        for event in events {
+            let category = self.category(id: event.categoryID)
+            guard matches(event.title) || matches(category.name) else { continue }
+            let date = nextOccurrence(of: event, from: today) ?? event.start
+            var subtitle = DateText.short.string(from: date) + " " + DateText.time.string(from: event.start)
+            if let span = event.spanText(calendar: calendar) { subtitle = span }
+            if let repeatText = event.repeatText(calendar: calendar) { subtitle += " · " + repeatText }
+            results.append(SearchResult(id: "e-\(event.id)", kind: .event, title: event.title,
+                                        subtitle: subtitle, category: category, date: date))
+        }
+        for payment in payments where matches(payment.name) || matches(payment.memo) {
+            let next = payment.status(today: today, calendar: calendar).next
+            results.append(SearchResult(id: "p-\(payment.id)", kind: .payment, title: payment.name,
+                                        subtitle: "\(payment.cycleText) · \(payment.amountText)",
+                                        category: .payment, date: next))
+        }
+        for todo in todos where matches(todo.title) {
+            let due = todo.dueDate.map { DateText.short.string(from: $0) + " 마감" } ?? "마감일 없음"
+            results.append(SearchResult(id: "t-\(todo.id)", kind: .todo, title: todo.title,
+                                        subtitle: due + (todo.isDone ? " · 완료" : ""),
+                                        category: nil, date: todo.dueDate))
+        }
+        return results
+    }
+
+    /// 오늘 이후(오늘 포함) 가장 가까운 회차. 다 지났으면 마지막 회차.
+    func nextOccurrence(of event: ScheduleEvent, from today: Date) -> Date? {
+        let start = calendar.startOfDay(for: today)
+        guard event.isRepeating, case .weekly(let until) = event.repeatRule else {
+            return calendar.startOfDay(for: event.start)
+        }
+        var day = calendar.startOfDay(for: event.start)
+        var last: Date?
+        while day <= calendar.startOfDay(for: until) {
+            if event.occurs(on: day, calendar: calendar) {
+                if day >= start { return day }
+                last = day
+            }
+            guard let next = calendar.date(byAdding: .day, value: 7, to: day) else { break }
+            day = next
+        }
+        return last
+    }
+
+    // MARK: - 오늘 · 이번 주
+
+    /// 이번 주(일요일 시작) 7일
+    func daysOfWeek(containing day: Date) -> [Date] {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: day) else { return [day] }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
+    }
+
+    // MARK: - 백업
+
+    /// 백업 파일 내용으로 전부 바꾼다 (가져오기)
+    func replaceAll(categories: [EventCategory], events: [ScheduleEvent], payments: [Payment],
+                    todos: [TodoItem], hiddenCategoryIDs: Set<String>) {
+        self.categories = categories.isEmpty ? EventCategory.defaults : categories
+        self.events = events
+        self.payments = payments
+        self.todos = todos
+        self.hiddenCategoryIDs = hiddenCategoryIDs
+    }
+
     // MARK: - 조회
 
     /// 하루에 보여 줄 일정 + 결제 (숨긴 카테고리 제외)
@@ -183,13 +324,14 @@ final class ScheduleStore {
         }
 
         if isVisible(EventCategory.payment.id) {
-            for payment in payments where calendar.isDate(day, inSameDayAs: payment.dueDate(inMonthOf: day, calendar: calendar)) {
+            for payment in payments where payment.isDue(on: day, calendar: calendar) {
+                let paid = payment.isPaid(dueDate: day, calendar: calendar)
                 result.append(DayItem(
                     id: "\(payment.id)-\(dayKey)",
                     title: "\(payment.name) 결제",
                     trailing: payment.amountText,
                     category: .payment,
-                    repeatText: "매월 \(payment.dayOfMonth)일",
+                    repeatText: payment.cycleText + (paid ? " · 결제 완료" : ""),
                     sortKey: -1
                 ))
             }
@@ -289,7 +431,8 @@ final class ScheduleStore {
                 ))
             }
 
-            for payment in payments where calendar.isDate(day, inSameDayAs: payment.dueDate(inMonthOf: day, calendar: calendar)) {
+            // 이미 "결제 완료"로 표시한 회차는 알리지 않는다
+            for payment in payments where payment.isDue(on: day, calendar: calendar) && !payment.isPaid(dueDate: day, calendar: calendar) {
                 guard let dayBefore = calendar.date(byAdding: .day, value: -Reminder.paymentLeadDays, to: day),
                       let fire = calendar.date(bySettingHour: Reminder.paymentHour, minute: 0, second: 0, of: dayBefore)
                 else { continue }
@@ -319,7 +462,7 @@ final class ScheduleStore {
     func count(of category: EventCategory, inMonthOf month: Date) -> Int {
         calendar.daysInMonth(of: month).reduce(0) { total, day in
             if category.isPayment {
-                return total + payments.filter { calendar.isDate(day, inSameDayAs: $0.dueDate(inMonthOf: day, calendar: calendar)) }.count
+                return total + payments.filter { $0.isDue(on: day, calendar: calendar) }.count
             }
             // 여러 날 일정은 시작일(지난달에 시작했으면 이번 달 1일)에만 센다
             let isFirstDay = calendar.isDate(day, inSameDayAs: calendar.startOfMonth(for: month))
@@ -353,10 +496,20 @@ final class ScheduleStore {
         ]
 
         payments = [
-            Payment(name: "휴대폰 요금", dayOfMonth: 25, amount: 55_000),
-            Payment(name: "음악 스트리밍 구독", dayOfMonth: 5, amount: 10_900),
+            Payment(name: "휴대폰 요금", dayOfMonth: 25, amount: 55_000, memo: "자동이체"),
+            Payment(name: "음악 스트리밍 구독", dayOfMonth: 5, amount: 10_900, memo: "체크카드"),
             Payment(name: "클라우드 저장공간", dayOfMonth: 10, amount: 3_300),
-            Payment(name: "교통카드 후불", dayOfMonth: 15, amount: 42_300)
+            Payment(name: "교통카드 후불", dayOfMonth: 15, amount: 42_300),
+            Payment(name: "도메인 연장", dayOfMonth: 20,  amount: 18_000,
+                    cycle: .yearly(month: calendar.component(.month, from: base)))
+        ]
+
+        todos = [
+            TodoItem(title: "과제 자료 조사", dueDate: calendar.date(byAdding: .day, value: 0, to: base)),
+            TodoItem(title: "도서관 책 반납", dueDate: calendar.date(byAdding: .day, value: -1, to: base)),
+            TodoItem(title: "발표 슬라이드 만들기", dueDate: calendar.date(byAdding: .day, value: 3, to: base)),
+            TodoItem(title: "운동화 사기"),
+            TodoItem(title: "장학금 신청서 내기", dueDate: base, isDone: true, doneAt: base),
         ]
     }
 }
