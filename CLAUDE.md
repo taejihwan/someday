@@ -11,9 +11,12 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 여러 날 일정은 `ScheduleEvent.endDay`(마지막 날)로 표현하고 반복하지 않는다. 달력에서는 `ScheduleStore.weekSpans(week:)`가 주마다 막대 위치(칸, 줄)를 계산하고 `WeekRow`가 이어진 막대로 그린다. 알림은 첫날(`starts(on:)`)에만 보낸다.
 - 색은 다크 모드도 확인한다. 라이트/다크가 달라야 하는 색은 `Color.adaptive(light:dark:)`로 만든다 (`selectionFill` 등).
 - 결제 남은 기간은 `Payment.status(today:calendar:)` 한 곳에서 계산한다.
+- 달력 화면은 두 상태: 처음엔 달력만 크게(`isDayOpen == false`, 칸에 일정 제목), 날짜를 누르면 작아지고 아래에 그날 목록(`isDayOpen == true`). 다른 화면에서 날짜로 이동할 때는 `ContentView.showDay(_:)`로 연다.
+- 사이드바: 메뉴(할 일·검색·설정), 이번 주 할 일(D-day), 결제 예정만. 카테고리 관리·숨기기는 설정 → 카테고리 관리.
+- 키보드는 `KeyboardDismiss`(창 전체 탭)로 입력칸 밖을 누르면 내려간다. 새 입력 화면의 목록·폼에는 `.scrollDismissesKeyboard(.interactively)`를 붙인다.
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
 - 공휴일은 `KoreanHolidays`에서만 계산한다. 음력 공휴일은 `lunarTable`(연도별 양력 날짜), 선거일 같은 그해만의 휴일은 `oneOff`에 추가한다. 대체공휴일은 규칙으로 자동 계산된다.
-- 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 지금은 V2. 저장할 필드를 추가·변경하면 이전 버전(V1, V2)은 고치지 말고 `SomedaySchemaV3`와 `SomedayMigrationPlan` 단계를 추가하고, `DataTests`에 마이그레이션 테스트를 추가한다.
+- 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 지금은 V3. 저장할 필드를 추가·변경하면 이전 버전(V1~V3)은 고치지 말고 `SomedaySchemaV4`와 `SomedayMigrationPlan` 단계를 추가하고, `DataTests`에 마이그레이션 테스트를 추가한다.
 - 앱을 처음 설치하면 기본 카테고리만 있고 일정·결제는 비어 있다. 예시 데이터는 Xcode 프리뷰(`ScheduleStore()`)와 스크린샷 모드(`-screen`)에서만 쓴다.
 - 백업 파일 형식은 `BackupFile`(Backup.swift)에만 정의한다. 앱 모델과 따로이므로, 필드를 추가하면 옵셔널로 추가하고(예전 백업에는 없음) `apply(to:)`에서 기본값을 채운다.
 - Face ID 잠금(`AppLock`)과 기본 캘린더 가져오기(`CalendarImporter`)는 `Services/`에 있다. 권한 설명 문구는 `project.pbxproj`의 `INFOPLIST_KEY_NS...UsageDescription`.

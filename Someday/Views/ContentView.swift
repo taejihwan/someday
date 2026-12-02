@@ -8,6 +8,8 @@ struct ContentView: View {
 
     @State private var month = Date.now
     @State private var selectedDate = Date.now
+    /// 날짜를 눌러 그날 일정이 아래에 열려 있는지 (처음엔 달력만 크게)
+    @State private var isDayOpen = false
     @State private var isSidebarOpen = false
     @State private var dragX: CGFloat = 0
     @State private var showAddSheet = false
@@ -18,7 +20,6 @@ struct ContentView: View {
     /// 캘린더에서 들어가는 화면들
     enum Route: Hashable {
         case payments(PaymentsView.Tab)
-        case agenda
         case todos
         case search
         case settings
@@ -49,6 +50,7 @@ struct ContentView: View {
                 CalendarScreen(
                     month: $month,
                     selectedDate: $selectedDate,
+                    isDayOpen: $isDayOpen,
                     onMenu: { setSidebar(open: true) },
                     onAdd: { showAddSheet = true },
                     onEdit: { eventID, day in editTarget = EditTarget(eventID: eventID, day: day) },
@@ -77,8 +79,7 @@ struct ContentView: View {
                 SidebarView(
                     today: .now,
                     onSelectDay: { day in
-                        selectedDate = day
-                        month = day
+                        showDay(day)
                         setSidebar(open: false)
                     },
                     onShowPayments: {
@@ -90,10 +91,6 @@ struct ContentView: View {
                         showAddSheet = true
                     },
                     onClose: { setSidebar(open: false) },
-                    onManageCategories: {
-                        setSidebar(open: false)
-                        showCategories = true
-                    },
                     onNavigate: { route in
                         setSidebar(open: false)
                         path.append(route)
@@ -112,7 +109,6 @@ struct ContentView: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .payments(let tab): PaymentsView(initialTab: tab)
-                case .agenda: AgendaView(onSelectDay: showDay, onEdit: edit)
                 case .todos: TodoListView()
                 case .search: SearchView(onSelectDay: showDay, initialQuery: DebugLaunch.screen == .search ? "시험" : "")
                 case .settings: SettingsView()
@@ -120,8 +116,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showAddSheet) {
                 EventEditorSheet(initialDate: selectedDate, calendar: store.calendar) { savedDate in
-                    selectedDate = savedDate
-                    month = savedDate
+                    showDay(savedDate)
                 }
                 .environment(store)
             }
@@ -132,8 +127,7 @@ struct ContentView: View {
             .sheet(item: $editTarget) { target in
                 if let event = store.event(id: target.eventID) {
                     EventEditorSheet(editing: event, on: target.day, calendar: store.calendar) { savedDate in
-                        selectedDate = savedDate
-                        month = savedDate
+                        showDay(savedDate)
                     }
                     .environment(store)
                 }
@@ -174,7 +168,7 @@ struct ContentView: View {
         case .add: showAddSheet = true
         case .payments: path = [.payments(.status)]
         case .paymentsManage: path = [.payments(.manage)]
-        case .agenda: path = [.agenda]
+        case .day: isDayOpen = true
         case .todos: path = [.todos]
         case .search: path = [.search]
         case .settings: path = [.settings]
@@ -187,8 +181,10 @@ struct ContentView: View {
                 .first(where: { KoreanHolidays.holidays(on: $0, calendar: calendar).contains(where: \.isSubstitute) }) {
                 selectedDate = day
                 month = day
+                isDayOpen = true
             }
         case .edit:
+            isDayOpen = true
             if let eventID = store.items(on: .now).compactMap(\.eventID).first {
                 editTarget = EditTarget(eventID: eventID, day: .now)
             }
@@ -201,6 +197,7 @@ struct ContentView: View {
         path.removeAll()
         selectedDate = day
         month = day
+        isDayOpen = true
     }
 
     private func edit(_ eventID: UUID, _ day: Date) {

@@ -8,10 +8,51 @@ struct SearchView: View {
     var initialQuery = ""
 
     @State private var query = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let results = store.search(query)
 
+        VStack(spacing: 0) {
+            searchField
+            resultList(results)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("검색")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if query.isEmpty { query = initialQuery }
+            // 화면이 열리면 바로 입력할 수 있게 (스크린샷 모드는 결과가 보이도록 키보드 없이)
+            if initialQuery.isEmpty { isFocused = true }
+        }
+    }
+
+    /// 화면 위에 늘 보이는 검색칸 (스크롤하지 않아도 됨)
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("일정, 결제, 할 일 검색", text: $query)
+                .focused($isFocused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    isFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("지우기")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private func resultList(_ results: [ScheduleStore.SearchResult]) -> some View {
         List {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 Text("일정 제목, 카테고리, 결제 이름·메모, 할 일에서 찾아요.")
@@ -26,10 +67,7 @@ struct SearchView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("검색")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "검색")
-        .onAppear { if query.isEmpty { query = initialQuery } }
+        .scrollDismissesKeyboard(.immediately)
     }
 
     @ViewBuilder

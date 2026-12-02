@@ -182,19 +182,125 @@ enum SomedaySchemaV2: VersionedSchema {
     }
 }
 
+/// V3: 결제 그래프 색 (V2에서 필드 추가만 → 자동 마이그레이션)
+enum SomedaySchemaV3: VersionedSchema {
+    static var versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [EventRecord.self, PaymentRecord.self, CategoryRecord.self, SettingsRecord.self, TodoRecord.self]
+    }
+
+    @Model
+    final class EventRecord {
+        @Attribute(.unique) var id: UUID
+        var title: String
+        var start: Date
+        var categoryID: String
+        var repeatUntil: Date?
+        var endDay: Date?
+        var skippedDays: [Date]
+        /// iPhone 기본 캘린더에서 가져온 일정의 식별자
+        var externalID: String?
+
+        init(id: UUID, title: String, start: Date, categoryID: String,
+             repeatUntil: Date?, endDay: Date?, skippedDays: [Date], externalID: String?) {
+            self.id = id
+            self.title = title
+            self.start = start
+            self.categoryID = categoryID
+            self.repeatUntil = repeatUntil
+            self.endDay = endDay
+            self.skippedDays = skippedDays
+            self.externalID = externalID
+        }
+    }
+
+    @Model
+    final class PaymentRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var dayOfMonth: Int
+        var amount: Int
+        /// 0이면 매월, 1~12면 매년 그 달
+        var yearlyMonth: Int = 0
+        var memo: String = ""
+        var paidDueDates: [Date] = []
+        /// 그래프 색 (nil이면 기본)
+        var colorHex: Int?
+
+        init(id: UUID, name: String, dayOfMonth: Int, amount: Int, yearlyMonth: Int, memo: String,
+             paidDueDates: [Date], colorHex: Int?) {
+            self.id = id
+            self.name = name
+            self.dayOfMonth = dayOfMonth
+            self.amount = amount
+            self.yearlyMonth = yearlyMonth
+            self.memo = memo
+            self.paidDueDates = paidDueDates
+            self.colorHex = colorHex
+        }
+    }
+
+    @Model
+    final class CategoryRecord {
+        @Attribute(.unique) var id: String
+        var name: String
+        var colorHex: Int
+        var order: Int
+
+        init(id: String, name: String, colorHex: Int, order: Int) {
+            self.id = id
+            self.name = name
+            self.colorHex = colorHex
+            self.order = order
+        }
+    }
+
+    @Model
+    final class SettingsRecord {
+        var hiddenCategoryIDs: [String]
+
+        init(hiddenCategoryIDs: [String]) {
+            self.hiddenCategoryIDs = hiddenCategoryIDs
+        }
+    }
+
+    @Model
+    final class TodoRecord {
+        @Attribute(.unique) var id: UUID
+        var title: String
+        var dueDate: Date?
+        var isDone: Bool
+        var doneAt: Date?
+        var createdAt: Date
+
+        init(id: UUID, title: String, dueDate: Date?, isDone: Bool, doneAt: Date?, createdAt: Date) {
+            self.id = id
+            self.title = title
+            self.dueDate = dueDate
+            self.isDone = isDone
+            self.doneAt = doneAt
+            self.createdAt = createdAt
+        }
+    }
+}
+
 enum SomedayMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SomedaySchemaV1.self, SomedaySchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] { [SomedaySchemaV1.self, SomedaySchemaV2.self, SomedaySchemaV3.self] }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: SomedaySchemaV1.self, toVersion: SomedaySchemaV2.self)]
+        [
+            .lightweight(fromVersion: SomedaySchemaV1.self, toVersion: SomedaySchemaV2.self),
+            .lightweight(fromVersion: SomedaySchemaV2.self, toVersion: SomedaySchemaV3.self),
+        ]
     }
 }
 
 // 앱 코드는 항상 최신 스키마를 쓴다
-typealias EventRecord = SomedaySchemaV2.EventRecord
-typealias PaymentRecord = SomedaySchemaV2.PaymentRecord
-typealias CategoryRecord = SomedaySchemaV2.CategoryRecord
-typealias SettingsRecord = SomedaySchemaV2.SettingsRecord
-typealias TodoRecord = SomedaySchemaV2.TodoRecord
+typealias EventRecord = SomedaySchemaV3.EventRecord
+typealias PaymentRecord = SomedaySchemaV3.PaymentRecord
+typealias CategoryRecord = SomedaySchemaV3.CategoryRecord
+typealias SettingsRecord = SomedaySchemaV3.SettingsRecord
+typealias TodoRecord = SomedaySchemaV3.TodoRecord
 
 // MARK: - 불러오기 / 저장
 
@@ -211,7 +317,7 @@ final class PersistenceController {
 
     /// - url: 저장 파일 위치 (테스트용, 기본은 앱의 Application Support/default.store)
     init(inMemory: Bool = false, url: URL? = nil) {
-        let schema = Schema(versionedSchema: SomedaySchemaV2.self)
+        let schema = Schema(versionedSchema: SomedaySchemaV3.self)
         func make(_ memory: Bool) throws -> ModelContainer {
             try ModelContainer(
                 for: schema,
@@ -263,7 +369,8 @@ final class PersistenceController {
                 id: record.id, name: record.name, dayOfMonth: record.dayOfMonth, amount: record.amount,
                 cycle: (1...12).contains(record.yearlyMonth) ? .yearly(month: record.yearlyMonth) : .monthly,
                 memo: record.memo,
-                paidDueDates: Set(record.paidDueDates)
+                paidDueDates: Set(record.paidDueDates),
+                colorHex: record.colorHex.map { UInt32(truncatingIfNeeded: $0) }
             )
         }
         store.todos = ((try? context.fetch(FetchDescriptor<TodoRecord>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []).map { record in
@@ -325,6 +432,7 @@ final class PersistenceController {
             var yearlyMonth = 0
             if case .yearly(let month) = payment.cycle { yearlyMonth = month }
             let paid = payment.paidDueDates.sorted()
+            let color = payment.colorHex.map { Int($0) }
             if let record = byID.removeValue(forKey: payment.id) {
                 if record.name != payment.name { record.name = payment.name }
                 if record.dayOfMonth != payment.dayOfMonth { record.dayOfMonth = payment.dayOfMonth }
@@ -332,10 +440,11 @@ final class PersistenceController {
                 if record.yearlyMonth != yearlyMonth { record.yearlyMonth = yearlyMonth }
                 if record.memo != payment.memo { record.memo = payment.memo }
                 if record.paidDueDates != paid { record.paidDueDates = paid }
+                if record.colorHex != color { record.colorHex = color }
             } else {
                 context.insert(PaymentRecord(
                     id: payment.id, name: payment.name, dayOfMonth: payment.dayOfMonth, amount: payment.amount,
-                    yearlyMonth: yearlyMonth, memo: payment.memo, paidDueDates: paid
+                    yearlyMonth: yearlyMonth, memo: payment.memo, paidDueDates: paid, colorHex: color
                 ))
             }
         }

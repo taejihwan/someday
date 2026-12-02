@@ -7,7 +7,6 @@ struct SidebarView: View {
     var onShowPayments: () -> Void
     var onAdd: () -> Void
     var onClose: () -> Void
-    var onManageCategories: () -> Void = {}
     var onNavigate: (ContentView.Route) -> Void = { _ in }
 
     var body: some View {
@@ -17,9 +16,8 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     menuSection
+                    weekTodoSection
                     paymentSection
-                    categorySection
-                    upcomingSection
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 16)
@@ -68,7 +66,6 @@ struct SidebarView: View {
     private var menuSection: some View {
         let openTodos = store.todos.filter { !$0.isDone }.count
         return VStack(spacing: 2) {
-            menuRow("오늘 · 이번 주", systemImage: "sun.max", route: .agenda)
             menuRow("할 일", systemImage: "checklist", badge: openTodos > 0 ? "\(openTodos)" : nil, route: .todos)
             menuRow("검색", systemImage: "magnifyingglass", route: .search)
             menuRow("설정", systemImage: "gearshape", route: .settings)
@@ -102,6 +99,54 @@ struct SidebarView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - 이번 주 할 일 (D-day)
+
+    /// 이번 주(토요일)까지 마감인 안 한 할 일, 마감 지난 것 포함
+    private var weekTodoSection: some View {
+        let todos = store.weekTodos(today: today)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                SectionTitle("이번 주 할 일")
+                Spacer()
+                Button("전체 보기") { onNavigate(.todos) }
+                    .font(.footnote.weight(.medium))
+            }
+            .padding(.horizontal, 8)
+
+            if todos.isEmpty {
+                Text("이번 주 마감인 할 일이 없어요")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+            }
+            ForEach(todos) { todo in
+                let dDay = store.dDay(of: todo, today: today) ?? 0
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation { store.toggleTodo(id: todo.id) }
+                    } label: {
+                        Image(systemName: "circle")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(todo.title) 완료")
+
+                    Text(todo.title)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(TodoItem.dDayText(dDay))
+                        .font(.footnote.bold())
+                        .foregroundStyle(dDay <= 0 ? Color.holidayText : dDay <= 2 ? Color.adaptive(light: 0xB35500, dark: 0xFFA05A) : .secondary)
+                }
+                .padding(.horizontal, 8)
+            }
+        }
+    }
+
     // MARK: - 결제 예정
 
     private var paymentSection: some View {
@@ -132,100 +177,6 @@ struct SidebarView: View {
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
-            }
-        }
-    }
-
-    // MARK: - 카테고리 (체크 해제하면 숨김)
-
-    private var categorySection: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                SectionTitle("카테고리")
-                Spacer()
-                Button("편집", action: onManageCategories)
-                    .font(.footnote.weight(.medium))
-                    .accessibilityLabel("카테고리 편집")
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 6)
-
-            ForEach(store.allCategories) { category in
-                let isOn = store.isVisible(category.id)
-                Button {
-                    store.toggle(category.id)
-                } label: {
-                    HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(isOn ? category.color : .clear)
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(category.color, lineWidth: 2))
-                            .overlay {
-                                if isOn {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .heavy))
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                            .frame(width: 20, height: 20)
-                        Text(category.name).font(.system(size: 15))
-                        Spacer()
-                        Text("\(store.count(of: category, inMonthOf: today))")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(height: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-    }
-
-    // MARK: - 다가오는 일정
-
-    private var upcomingSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle("다가오는 일정").padding(.horizontal, 8)
-
-            ForEach(store.upcoming(from: today)) { group in
-                let isToday = store.calendar.isDateInToday(group.date)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(DateText.short.string(from: group.date) + (isToday ? " · 오늘" : ""))
-                        .font(.footnote.bold())
-                        .foregroundStyle(isToday ? Color.accentBlue : .primary)
-                        .padding(.horizontal, 8)
-
-                    ForEach(group.items) { item in
-                        Button {
-                            onSelectDay(group.date)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Circle().fill(item.category.color).frame(width: 8, height: 8)
-                                Text(item.title).font(.subheadline).lineLimit(1)
-                                Spacer(minLength: 4)
-                                if item.repeatText != nil {
-                                    Image(systemName: "repeat")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityLabel("반복")
-                                }
-                                if item.isMultiDay {
-                                    Image(systemName: "arrow.left.and.right")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityLabel("여러 날 일정")
-                                }
-                                Text(item.trailing).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(8)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
             }
         }
     }
@@ -263,7 +214,7 @@ struct ProgressBar: View {
 }
 
 #Preview("사이드바") {
-    SidebarView(today: .now, onSelectDay: { _ in }, onShowPayments: {}, onAdd: {}, onClose: {})
+    SidebarView(today: .now, onSelectDay: { _ in }, onShowPayments: {}, onAdd: {}, onClose: {}, onNavigate: { _ in })
         .frame(width: 304)
         .environment(ScheduleStore())
 }

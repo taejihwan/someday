@@ -133,6 +133,8 @@ struct Payment: Identifiable, Equatable {
     var memo: String = ""
     /// "결제 완료"로 표시한 회차의 결제일 (그날 0시)
     var paidDueDates: Set<Date> = []
+    /// 그래프(링·막대) 색. nil이면 기본 (청록, 3일 이내면 주황)
+    var colorHex: UInt32? = nil
 
     var amountText: String { "\(amount.formatted())원" }
 
@@ -188,7 +190,8 @@ struct Payment: Identifiable, Equatable {
             previous: previous,
             daysLeft: calendar.daysBetween(todayStart, next),
             totalDays: max(1, calendar.daysBetween(previous, next)),
-            isPaid: isPaid(dueDate: next, calendar: calendar)
+            isPaid: isPaid(dueDate: next, calendar: calendar),
+            colorHex: colorHex
         )
     }
 }
@@ -200,6 +203,8 @@ struct PaymentStatus {
     let totalDays: Int
     /// 다음 결제를 이미 "결제 완료"로 표시했는지
     var isPaid = false
+    /// 사용자가 고른 그래프 색 (없으면 기본)
+    var colorHex: UInt32? = nil
 
     var daysPassed: Int { totalDays - daysLeft }
     /// 0.0(방금 결제함) ~ 1.0(오늘 결제)
@@ -210,13 +215,20 @@ struct PaymentStatus {
         if isPaid { return "결제 완료" }
         return daysLeft == 0 ? "오늘 결제" : "\(daysLeft)일 남음"
     }
+    /// 기본 그래프 색 (결제 카테고리 색)
+    static let defaultColorHex: UInt32 = 0x0E8F9A
+    static let soonColorHex: UInt32 = 0xE8730C
+
     var barColor: Color {
         if isPaid { return Color(hex: 0x8E8E93) }
-        return isSoon ? Color(hex: 0xE8730C) : Color(hex: 0x0E8F9A)
+        if let colorHex { return Color(hex: colorHex) }   // 고른 색은 늘 그 색 (임박은 글자색으로 알림)
+        return isSoon ? Color(hex: Self.soonColorHex) : Color(hex: Self.defaultColorHex)
     }
     var textColor: Color {
         if isPaid { return .secondary }
-        return isSoon ? Color.adaptive(light: 0xB35500, dark: 0xFFA05A) : Color.adaptive(light: 0x0B6F78, dark: 0x4FC8D2)
+        if isSoon { return Color.adaptive(light: 0xB35500, dark: 0xFFA05A) }
+        if let colorHex { return Color(hex: colorHex) }
+        return Color.adaptive(light: 0x0B6F78, dark: 0x4FC8D2)
     }
 }
 
@@ -236,6 +248,11 @@ struct TodoItem: Identifiable, Equatable {
     var isDone = false
     var doneAt: Date? = nil
     var createdAt = Date()
+
+    /// 마감까지 남은 날 → "D-day", "D-3", 지났으면 "D+2"
+    static func dDayText(_ days: Int) -> String {
+        days == 0 ? "D-day" : days > 0 ? "D-\(days)" : "D+\(-days)"
+    }
 }
 
 // MARK: - 알림

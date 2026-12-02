@@ -45,6 +45,7 @@ struct SomedayApp: App {
                 // 날짜 선택기 등 시스템 UI도 기기 언어와 상관없이 한국어로 표시
                 .environment(\.locale, Locale(identifier: "ko_KR"))
                 .task {
+                    KeyboardDismiss.shared.install()   // 입력칸 밖을 누르면 키보드 내리기
                     rescheduleReminders()
                     await lock.unlock()
                 }

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var showImporter = false
     @State private var pendingBackup: BackupFile?
     @State private var message: String?
+    @State private var showCategories = false
 
     var body: some View {
         List {
@@ -28,6 +29,16 @@ struct SettingsView: View {
                 Text(lock.isAvailable
                      ? "켜 두면 앱을 열 때마다 \(lock.biometryName)로 확인해요. 앱 전환 화면에서도 일정이 가려져요."
                      : "이 기기에 암호가 설정돼 있지 않아 잠금을 쓸 수 없어요.")
+            }
+
+            Section {
+                Button {
+                    showCategories = true
+                } label: {
+                    Label("카테고리 관리", systemImage: "tag")
+                }
+            } footer: {
+                Text("카테고리를 만들고, 이름·색을 바꾸고, 달력에서 숨길 수 있어요.")
             }
 
             Section {
@@ -65,6 +76,9 @@ struct SettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .sheet(isPresented: $showCategories) {
+            CategoryManagerView().environment(store)
+        }
         .navigationTitle("설정")
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(
