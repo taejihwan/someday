@@ -36,6 +36,7 @@ struct PaymentsView: View {
             case .manage: manageTab
             }
         }
+        .background(Color.appBackground)
         .navigationTitle("결제일")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -161,6 +162,7 @@ struct PaymentsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .themedList()
     }
 
     /// 목록 왼쪽 날짜: "5일" 또는 "3/5"
@@ -300,6 +302,7 @@ struct PaymentEditorSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .themedList()
             .navigationTitle(editing == nil ? "결제 추가" : "결제 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -440,11 +443,13 @@ private struct HeroCard: View {
                 .tint(status.isPaid ? Color.secondary : EventCategory.payment.color)
                 .padding(.top, 4)
                 .accessibilityHint("이번 회차 결제 알림을 끄거나 다시 켜요")
+                .sensoryFeedback(.success, trigger: status.isPaid)
             }
             Spacer(minLength: 0)
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.hairline))
     }
 }
 
@@ -478,7 +483,7 @@ private struct PaymentRow: View {
         .padding(.horizontal, 16)
         .background(
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(isSelected ? Color.accentBlue : Color(.systemGray5), lineWidth: 2)
+                .strokeBorder(isSelected ? Color.brand : Color.hairline, lineWidth: isSelected ? 2 : 1)
         )
         .contentShape(Rectangle())
     }

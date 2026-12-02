@@ -34,6 +34,14 @@
   - 처음 실행할 때 알림 권한을 물어봄
   - iOS 제한(앱당 대기 알림 64개) 때문에 앞으로 30일 중 가까운 60개만 예약하고, 앱을 열 때마다 다시 채움
 
+## 디자인
+"깔끔한 생산성" 테마 — [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)의 Productivity Tool 추천(Flat Design + Micro-interactions)
+- 색: 옅은 민트 바탕, 청록(주 색·선택), 주황(새 일정 추가 같은 핵심 행동), 다크 모드는 청록빛 검정 바탕
+- 흰 카드 + 얇은 테두리(그림자 없음), 모서리 12
+- 누를 때 살짝 흐려지고 작아지는 반응, 날짜 선택·할 일 완료·결제 완료에 가벼운 진동
+- 색은 `Someday/Models/Helpers.swift`의 역할 이름(토큰)으로만 쓴다
+- Claude가 쓰는 디자인 가이드: `.claude/skills/ui-ux-pro-max` (MIT)
+
 ## 실행
 1. `Someday.xcodeproj`를 Xcode 16 이상에서 열기
 2. Signing & Capabilities에서 Team 선택

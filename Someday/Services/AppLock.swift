@@ -95,7 +95,7 @@ struct LockScreen: View {
             Spacer()
             Image(systemName: "lock.fill")
                 .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(Color.accentBlue)
+                .foregroundStyle(Color.brand)
             Text("Someday가 잠겨 있어요")
                 .font(.title3.bold())
             Button {
@@ -106,7 +106,7 @@ struct LockScreen: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 24)
                     .frame(minHeight: 50)
-                    .background(Capsule().fill(Color.accentBlue))
+                    .background(Capsule().fill(Color.brand))
             }
             .disabled(lock.isAuthenticating)
             Spacer()

@@ -17,7 +17,7 @@ struct CategoryChip: View {
         .frame(minWidth: 56, minHeight: 44)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(isOn ? Color.selectionFill : Color(.secondarySystemBackground))
+                .fill(isOn ? Color.selectionFill : Color.surfaceMuted)
         )
     }
 }
@@ -64,6 +64,7 @@ struct CategoryManagerView: View {
                     Text("결제는 결제일 화면의 관리 탭에서 관리해요.")
                 }
             }
+            .themedList()
             .navigationTitle("카테고리")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -113,7 +114,7 @@ struct CategoryManagerView: View {
                 withAnimation { store.toggle(category.id) }
             } label: {
                 Image(systemName: isVisible ? "eye" : "eye.slash")
-                    .foregroundStyle(isVisible ? Color.accentBlue : Color.secondary)
+                    .foregroundStyle(isVisible ? Color.brand : Color.secondary)
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.borderless)
@@ -174,7 +175,7 @@ struct CategoryEditorSheet: View {
                 } header: {
                     Text("이름")
                 } footer: {
-                    if isDuplicate { Text("이미 있는 이름이에요.").foregroundStyle(Color(hex: 0xD2364B)) }
+                    if isDuplicate { Text("이미 있는 이름이에요.").foregroundStyle(Color.destructive) }
                 }
 
                 Section("색") {
@@ -221,6 +222,7 @@ struct CategoryEditorSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .themedList()
             .navigationTitle(editing == nil ? "새 카테고리" : "카테고리 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

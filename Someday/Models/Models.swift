@@ -18,7 +18,7 @@ struct EventCategory: Identifiable, Hashable {
     }
 
     /// 결제일 (사용자가 지우거나 고칠 수 없음)
-    static let payment = EventCategory(id: "payment", name: "결제", colorHex: 0x0E8F9A)
+    static let payment = EventCategory(id: "payment", name: "결제", colorHex: 0x0D9488)
 
     /// 처음 설치했을 때 있는 카테고리
     static let defaults: [EventCategory] = [
@@ -31,7 +31,7 @@ struct EventCategory: Identifiable, Hashable {
 
     /// 카테고리를 만들 때 고를 수 있는 색 (흰 글자가 잘 보이는 진한 색만)
     static let palette: [UInt32] = [
-        0x2F6BFF, 0x1B8FD6, 0x0E8F9A, 0x14996B, 0x5B9A1E,
+        0x2F6BFF, 0x1B8FD6, 0x0D9488, 0x14996B, 0x5B9A1E,
         0xC28A00, 0xE8730C, 0xD2364B, 0xD43F8D, 0x7C4DDB,
         0x5A5FCF, 0x8A6A4F, 0x5E6B7D,
     ]
@@ -216,8 +216,8 @@ struct PaymentStatus {
         return daysLeft == 0 ? "오늘 결제" : "\(daysLeft)일 남음"
     }
     /// 기본 그래프 색 (결제 카테고리 색)
-    static let defaultColorHex: UInt32 = 0x0E8F9A
-    static let soonColorHex: UInt32 = 0xE8730C
+    static let defaultColorHex: UInt32 = 0x0D9488
+    static let soonColorHex: UInt32 = 0xEA580C
 
     var barColor: Color {
         if isPaid { return Color(hex: 0x8E8E93) }
@@ -226,9 +226,9 @@ struct PaymentStatus {
     }
     var textColor: Color {
         if isPaid { return .secondary }
-        if isSoon { return Color.adaptive(light: 0xB35500, dark: 0xFFA05A) }
+        if isSoon { return .warningText }
         if let colorHex { return Color(hex: colorHex) }
-        return Color.adaptive(light: 0x0B6F78, dark: 0x4FC8D2)
+        return .brand
     }
 }
 

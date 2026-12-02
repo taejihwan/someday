@@ -115,7 +115,7 @@ struct EventEditorSheet: View {
                             systemImage: "arrow.left.and.right"
                         )
                         .font(.footnote)
-                        .foregroundStyle(Color.accentBlue)
+                        .foregroundStyle(Color.brand)
                     }
                 }
 
@@ -174,7 +174,7 @@ struct EventEditorSheet: View {
                                 systemImage: "repeat"
                             )
                             .font(.footnote)
-                            .foregroundStyle(Color.adaptive(light: 0x1B3A8A, dark: 0x9DB6FF))
+                            .foregroundStyle(Color.brand)
                         }
                     } header: {
                         Text("반복")
@@ -195,6 +195,7 @@ struct EventEditorSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .themedList()
             .navigationTitle(isEditing ? "일정 수정" : "새 일정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

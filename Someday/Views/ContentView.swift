@@ -98,7 +98,7 @@ struct ContentView: View {
                 )
                 .frame(width: sidebarWidth)
                 .frame(maxHeight: .infinity)
-                .background(Color(.systemBackground).ignoresSafeArea())
+                .background(Color.appBackground.ignoresSafeArea())
                 .shadow(color: .black.opacity(0.18 * openRatio), radius: 16, x: 8)
                 .offset(x: sidebarX)
                 .gesture(closeGesture)
