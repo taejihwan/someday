@@ -38,7 +38,8 @@ enum KoreanHolidays {
         (2028, 4, 12, "국회의원선거"),
     ]
 
-    private static var cache: [Int: [Date: [Holiday]]] = [:]
+    /// 연도 + 시간대별 (날짜 키가 그 시간대의 0시라서)
+    private static var cache: [String: [Date: [Holiday]]] = [:]
     private static let lock = NSLock()
 
     /// 그날의 공휴일 (없으면 빈 배열). day는 아무 시각이어도 된다.
@@ -62,9 +63,10 @@ enum KoreanHolidays {
     private static func table(for year: Int, calendar: Calendar) -> [Date: [Holiday]] {
         lock.lock()
         defer { lock.unlock() }
-        if let cached = cache[year] { return cached }
+        let key = "\(year)-\(calendar.timeZone.identifier)"
+        if let cached = cache[key] { return cached }
         let result = build(year: year, calendar: calendar)
-        cache[year] = result
+        cache[key] = result
         return result
     }
 

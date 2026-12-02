@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct SomedayApp: App {
     @State private var store: ScheduleStore
+    @State private var lock: AppLock
     private let persistence: PersistenceController
     @Environment(\.scenePhase) private var scenePhase
 
@@ -23,6 +24,8 @@ struct SomedayApp: App {
         }
 
         _store = State(initialValue: store)
+        // 스크린샷·테스트 중에는 잠그지 않는다
+        _lock = State(initialValue: AppLock(disabled: DebugLaunch.disablesLock))
         self.persistence = persistence
     }
 
@@ -30,20 +33,39 @@ struct SomedayApp: App {
         WindowGroup {
             ContentView()
                 .environment(store)
+                .environment(lock)
+                // 잠겨 있으면 전체를 가리고, 앱 전환 화면에서는 가림막
+                .overlay {
+                    if lock.isLocked {
+                        LockScreen().environment(lock)
+                    } else if lock.isEnabled && scenePhase != .active {
+                        PrivacyCover()
+                    }
+                }
                 // 날짜 선택기 등 시스템 UI도 기기 언어와 상관없이 한국어로 표시
                 .environment(\.locale, Locale(identifier: "ko_KR"))
-                .task { rescheduleReminders() }
+                .task {
+                    rescheduleReminders()
+                    await lock.unlock()
+                }
                 // 바뀔 때마다 바로 저장하고 알림을 다시 예약
                 .onChange(of: store.events) { dataChanged() }
                 .onChange(of: store.payments) { dataChanged() }
                 .onChange(of: store.categories) { dataChanged() }   // 알림에 카테고리 이름이 들어감
+                .onChange(of: store.todos) { persistence.save(store) }
                 .onChange(of: store.hiddenCategoryIDs) { persistence.save(store) }
-                .onChange(of: scenePhase) { _, phase in
+                .onChange(of: scenePhase) { oldPhase, phase in
                     switch phase {
                     // 앱으로 돌아올 때마다 앞으로 30일 치 알림을 다시 채운다
-                    case .active: rescheduleReminders()
-                    // 혹시 남은 변경이 있으면 백그라운드로 가기 전에 저장
-                    case .background: persistence.save(store)
+                    case .active:
+                        rescheduleReminders()
+                        // 백그라운드에서 돌아왔을 때만 바로 Face ID (Face ID 창 자체가 잠깐 비활성으로 만들어서,
+                        // 취소했을 때 다시 뜨는 반복을 막으려고) — 취소하면 잠금 화면의 버튼으로 연다
+                        if oldPhase == .background { Task { await lock.unlock() } }
+                    // 혹시 남은 변경이 있으면 백그라운드로 가기 전에 저장, 그리고 잠금
+                    case .background:
+                        persistence.save(store)
+                        lock.lock()
                     default: break
                     }
                 }

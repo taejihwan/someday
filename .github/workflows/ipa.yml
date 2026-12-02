@@ -13,6 +13,7 @@ on:
       - "Someday/**"
       - "Someday.xcodeproj/**"
       - "scripts/build-ipa.sh"
+      - "scripts/set-build-number.sh"
       - ".github/workflows/ipa.yml"
   workflow_dispatch:
 
@@ -34,6 +35,9 @@ jobs:
       - name: Xcode 버전
         run: xcodebuild -version
 
+      - name: 빌드 번호 자동 증가 (이 워크플로의 실행 번호)
+        run: scripts/set-build-number.sh ${{ github.run_number }}
+
       - name: IPA 만들기
         run: scripts/build-ipa.sh build/Someday.ipa
 
@@ -49,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          NOTES="main $(echo "$SHA" | cut -c1-7) 빌드 · AltStore로 설치 (docs/ALTSTORE.md)"
+          NOTES="main $(echo "$SHA" | cut -c1-7) · 빌드 ${{ github.run_number }} · AltStore로 설치 (docs/ALTSTORE.md)"
           if gh release view ipa-latest >/dev/null 2>&1; then
             gh release upload ipa-latest build/Someday.ipa --clobber
             gh release edit ipa-latest --notes "$NOTES"

@@ -14,9 +14,10 @@ import Foundation
 /// - `paymentsManage`: 결제일 화면의 관리 탭
 /// - `categories`: 카테고리 관리
 /// - `holiday`: 공휴일이 있는 달 (다음 공휴일로 이동해 선택)
+/// - `agenda`: 오늘·이번 주 / `todos`: 할 일 / `search`: 검색 / `settings`: 설정
 enum DebugLaunch {
     enum Screen: String, CaseIterable {
-        case calendar, sidebar, add, payments, edit, paymentsManage, categories, holiday
+        case calendar, sidebar, add, payments, edit, paymentsManage, categories, holiday, agenda, todos, search, settings
     }
 
     static var screen: Screen? {
@@ -35,10 +36,18 @@ enum DebugLaunch {
     static var addsSmokeTestEvent: Bool { flag("smokeAdd") }
 
     /// 스크린샷 모드: 매번 같은 화면이 나오도록 예시 데이터를 메모리에만 둔다
-    static var usesSampleData: Bool { screen != nil && !forcesPersistence }
+    static var usesSampleData: Bool { (screen != nil && !forcesPersistence) || isRunningTests }
 
     /// 스크린샷을 찍는 중이면 알림 권한 창이 화면을 가리지 않게 한다
-    static var skipsNotificationPrompt: Bool { screen != nil || forcesPersistence || addsSmokeTestEvent }
+    static var skipsNotificationPrompt: Bool { screen != nil || forcesPersistence || addsSmokeTestEvent || isRunningTests }
+
+    /// 단위 테스트가 앱을 띄워서 실행 중인지
+    static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    /// 스크린샷·테스트 중에는 Face ID 잠금을 쓰지 않는다
+    static var disablesLock: Bool { screen != nil || forcesPersistence || addsSmokeTestEvent || isRunningTests }
 
     private static func flag(_ key: String) -> Bool {
         #if DEBUG

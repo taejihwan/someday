@@ -1,0 +1,196 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 백업 파일 (JSON)
+///
+/// 앱 안의 모델과 따로 둔 이유: 모델을 고쳐도 예전에 내보낸 백업을 계속 읽을 수 있게.
+/// 필드를 추가할 때는 옵셔널로 추가하고(예전 파일엔 없음), 형식이 크게 바뀌면 `version`을 올린다.
+struct BackupFile: Codable, Equatable {
+    static let currentVersion = 1
+
+    var app = "Someday"
+    var version = BackupFile.currentVersion
+    var exportedAt: Date
+    var categories: [Category]
+    var events: [Event]
+    var payments: [Payment]
+    var todos: [Todo]?
+    var hiddenCategoryIDs: [String]?
+
+    struct Category: Codable, Equatable {
+        var id: String
+        var name: String
+        /// "#2F6BFF" 형태
+        var color: String
+    }
+
+    struct Event: Codable, Equatable {
+        var id: UUID
+        var title: String
+        var start: Date
+        var categoryID: String
+        var repeatUntil: Date?
+        var endDay: Date?
+        var skippedDays: [Date]?
+        var externalID: String?
+    }
+
+    struct Payment: Codable, Equatable {
+        var id: UUID
+        var name: String
+        var dayOfMonth: Int
+        var amount: Int
+        /// 매년 결제면 그 달 (매월이면 없음)
+        var yearlyMonth: Int?
+        var memo: String?
+        var paidDueDates: [Date]?
+    }
+
+    struct Todo: Codable, Equatable {
+        var id: UUID
+        var title: String
+        var dueDate: Date?
+        var isDone: Bool
+        var doneAt: Date?
+        var createdAt: Date?
+    }
+
+    enum BackupError: LocalizedError {
+        case notSomeday
+        case tooNew(Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .notSomeday: "Someday 백업 파일이 아니에요."
+            case .tooNew(let version): "더 새로운 버전의 앱에서 만든 백업이에요 (형식 \(version)). 앱을 업데이트해 주세요."
+            }
+        }
+    }
+
+    // MARK: 만들기 / 읽기
+
+    init(store: ScheduleStore, now: Date = .now) {
+        exportedAt = now
+        categories = store.categories.map {
+            Category(id: $0.id, name: $0.name, color: String(format: "#%06X", $0.colorHex))
+        }
+        events = store.events.map { event in
+            var repeatUntil: Date?
+            if case .weekly(let until) = event.repeatRule { repeatUntil = until }
+            return Event(id: event.id, title: event.title, start: event.start, categoryID: event.categoryID,
+                         repeatUntil: repeatUntil, endDay: event.endDay,
+                         skippedDays: event.skippedDays.isEmpty ? nil : event.skippedDays.sorted(),
+                         externalID: event.externalID)
+        }
+        payments = store.payments.map { payment in
+            var yearlyMonth: Int?
+            if case .yearly(let month) = payment.cycle { yearlyMonth = month }
+            return Payment(id: payment.id, name: payment.name, dayOfMonth: payment.dayOfMonth, amount: payment.amount,
+                           yearlyMonth: yearlyMonth, memo: payment.memo.isEmpty ? nil : payment.memo,
+                           paidDueDates: payment.paidDueDates.isEmpty ? nil : payment.paidDueDates.sorted())
+        }
+        todos = store.todos.map {
+            Todo(id: $0.id, title: $0.title, dueDate: $0.dueDate, isDone: $0.isDone, doneAt: $0.doneAt, createdAt: $0.createdAt)
+        }
+        hiddenCategoryIDs = store.hiddenCategoryIDs.sorted()
+    }
+
+    static func decode(_ data: Data) throws -> BackupFile {
+        let file = try decoder.decode(BackupFile.self, from: data)
+        guard file.app == "Someday" else { throw BackupError.notSomeday }
+        guard file.version <= currentVersion else { throw BackupError.tooNew(file.version) }
+        return file
+    }
+
+    func encoded() throws -> Data {
+        try Self.encoder.encode(self)
+    }
+
+    /// 백업 내용으로 앱 데이터를 전부 바꾼다
+    func apply(to store: ScheduleStore) {
+        let categories = categories.map {
+            EventCategory(id: $0.id, name: $0.name, colorHex: Self.hex(from: $0.color) ?? EventCategory.palette[0])
+        }
+        let categoryIDs = Set(categories.map(\.id))
+        let fallbackID = categories.first?.id ?? EventCategory.defaults[0].id
+
+        store.replaceAll(
+            categories: categories,
+            events: events.map { event in
+                ScheduleEvent(
+                    id: event.id, title: event.title, start: event.start,
+                    // 백업에 없는 카테고리를 가리키면 첫 카테고리로
+                    categoryID: categoryIDs.contains(event.categoryID) ? event.categoryID : fallbackID,
+                    repeatRule: event.repeatUntil.map { .weekly(until: $0) } ?? .once,
+                    endDay: event.endDay,
+                    skippedDays: Set(event.skippedDays ?? []),
+                    externalID: event.externalID
+                )
+            },
+            payments: payments.map { payment in
+                Someday.Payment(
+                    id: payment.id, name: payment.name,
+                    dayOfMonth: min(max(payment.dayOfMonth, 1), 31), amount: payment.amount,
+                    cycle: payment.yearlyMonth.flatMap { (1...12).contains($0) ? PaymentCycle.yearly(month: $0) : nil } ?? .monthly,
+                    memo: payment.memo ?? "",
+                    paidDueDates: Set(payment.paidDueDates ?? [])
+                )
+            },
+            todos: (todos ?? []).map {
+                TodoItem(id: $0.id, title: $0.title, dueDate: $0.dueDate, isDone: $0.isDone,
+                         doneAt: $0.doneAt, createdAt: $0.createdAt ?? .now)
+            },
+            hiddenCategoryIDs: Set(hiddenCategoryIDs ?? []).intersection(categoryIDs.union([EventCategory.payment.id]))
+        )
+    }
+
+    /// "백업 내용: 일정 12개, 결제 4개, 할 일 3개, 카테고리 5개"
+    var summary: String {
+        "일정 \(events.count)개, 결제 \(payments.count)개, 할 일 \(todos?.count ?? 0)개, 카테고리 \(categories.count)개"
+    }
+
+    var fileName: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "Someday-백업-\(formatter.string(from: exportedAt))"
+    }
+
+    // MARK: JSON
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }()
+
+    private static func hex(from text: String) -> UInt32? {
+        UInt32(text.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16)
+    }
+}
+
+/// 내보내기 시트(fileExporter)에 넘기는 JSON 문서
+struct BackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+
+    var data: Data
+
+    init(data: Data) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}

@@ -8,6 +8,7 @@ struct CalendarScreen: View {
     var onAdd: () -> Void
     var onEdit: (UUID, Date) -> Void = { _, _ in }
     var onShowPayments: () -> Void = {}
+    var onSearch: () -> Void = {}
 
     /// 스와이프로 지우려는 반복 일정 (이 일정만 / 이후 모두를 물어봄)
     @State private var repeatToDelete: UUID?
@@ -59,7 +60,10 @@ struct CalendarScreen: View {
 
             Spacer()
 
-            SquareIconButton(systemName: "plus", label: "새 일정 추가", filled: true, action: onAdd)
+            HStack(spacing: 8) {
+                SquareIconButton(systemName: "magnifyingglass", label: "일정 검색", action: onSearch)
+                SquareIconButton(systemName: "plus", label: "새 일정 추가", filled: true, action: onAdd)
+            }
         }
         .padding(.top, 8)
     }
