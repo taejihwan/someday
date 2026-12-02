@@ -85,10 +85,6 @@ struct ContentView: View {
                         setSidebar(open: false)
                         path.append(.payments(.status))
                     },
-                    onNavigate: { route in
-                        setSidebar(open: false)
-                        path.append(route)
-                    },
                     onAdd: {
                         setSidebar(open: false)
                         showAddSheet = true
@@ -97,6 +93,10 @@ struct ContentView: View {
                     onManageCategories: {
                         setSidebar(open: false)
                         showCategories = true
+                    },
+                    onNavigate: { route in
+                        setSidebar(open: false)
+                        path.append(route)
                     }
                 )
                 .frame(width: sidebarWidth)
