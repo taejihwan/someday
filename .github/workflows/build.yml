@@ -10,6 +10,7 @@ on:
       - "SomedayTests/**"
       - "Someday.xcodeproj/**"
       - ".github/workflows/build.yml"
+      - "scripts/run-tests.sh"
   pull_request:
   workflow_dispatch:
 
@@ -31,18 +32,8 @@ jobs:
       - name: Xcode 버전
         run: xcodebuild -version
 
-      - name: 단위 테스트 (iPhone 16 시뮬레이터)
-        run: |
-          set -o pipefail
-          xcodebuild test \
-            -project Someday.xcodeproj \
-            -scheme Someday \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-            CODE_SIGNING_ALLOWED=NO \
-            > test.log 2>&1 || true
-          # 실패한 테스트와 오류만 보여 준다
-          grep -E "error:|✘|Test .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|BUILD FAILED" test.log | tail -n 150 || true
-          grep -q "TEST SUCCEEDED" test.log
+      - name: 빌드 + 단위 테스트 (iPhone 시뮬레이터)
+        run: scripts/run-tests.sh test.log
 
       - name: 실패하면 전체 로그 올리기
         if: failure()

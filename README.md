@@ -57,7 +57,7 @@ GitHub Actions가 만든 서명 없는 `Someday.ipa`를 Windows PC의 AltStore�
 - 결제 남은 날짜 (31일 결제, 윤년, 매년 결제, 결제 완료)
 - 백업 JSON 왕복, SwiftData 저장·V1→V2 마이그레이션, 기본 캘린더 일정 변환
 
-Xcode에서 ⌘U, 또는 `xcodebuild test -project Someday.xcodeproj -scheme Someday -destination 'platform=iOS Simulator,name=iPhone 16'`
+Xcode에서 ⌘U, 또는 Mac 터미널에서 `scripts/run-tests.sh`
 
 ## GitHub
 - **빌드 + 단위 테스트**: 앱 코드를 푸시하거나 PR을 열면 GitHub Actions(macOS)가 빌드하고 테스트를 돌림 (`.github/workflows/build.yml`)
