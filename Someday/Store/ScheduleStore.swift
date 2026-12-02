@@ -181,8 +181,12 @@ final class ScheduleStore {
             .sorted { $0.fireDate < $1.fireDate }
     }
 
+    /// 이번 달 일정 수. 여러 날 일정은 이번 달 안에서 한 번만 센다.
     func visibleCount(inMonthOf month: Date) -> Int {
-        calendar.daysInMonth(of: month).reduce(0) { $0 + items(on: $1).count }
+        let days = calendar.daysInMonth(of: month)
+        return days.enumerated().reduce(0) { total, entry in
+            total + items(on: entry.element).filter { entry.offset == 0 || !$0.isContinuation }.count
+        }
     }
 
     /// 숨김 여부와 상관없이 이번 달 카테고리별 개수
@@ -191,7 +195,12 @@ final class ScheduleStore {
             if category == .payment {
                 return total + payments.filter { calendar.isDate(day, inSameDayAs: $0.dueDate(inMonthOf: day, calendar: calendar)) }.count
             }
-            return total + events.filter { $0.category == category && $0.occurs(on: day, calendar: calendar) }.count
+            // 여러 날 일정은 시작일(지난달에 시작했으면 이번 달 1일)에만 센다
+            let isFirstDay = calendar.isDate(day, inSameDayAs: calendar.startOfMonth(for: month))
+            return total + events.filter {
+                $0.category == category
+                    && (isFirstDay ? $0.occurs(on: day, calendar: calendar) : $0.starts(on: day, calendar: calendar))
+            }.count
         }
     }
 
