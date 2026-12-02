@@ -69,7 +69,7 @@ struct CalendarScreen: View {
             ForEach(weekdays.indices, id: \.self) { index in
                 Text(weekdays[index])
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(index == 0 ? Color(hex: 0xC8283F) : index == 6 ? Color.accentBlue : Color.secondary)
+                    .foregroundStyle(index == 0 ? Color.holidayText : index == 6 ? Color.accentBlue : Color.secondary)
             }
         }
     }
@@ -97,10 +97,17 @@ struct CalendarScreen: View {
 
     private var selectedDayItems: [DayItem] { store.items(on: selectedDate) }
 
+    private var selectedHoliday: String? { KoreanHolidays.name(on: selectedDate, calendar: calendar) }
+
     private var selectedDayHeader: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(DateText.dayTitle.string(from: selectedDate) + (calendar.isDateInToday(selectedDate) ? " · 오늘" : ""))
                 .font(.headline)
+            if let selectedHoliday {
+                Text(selectedHoliday)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.holidayText)
+            }
             Spacer()
             Text("일정 \(selectedDayItems.count)개")
                 .font(.footnote)
@@ -110,7 +117,7 @@ struct CalendarScreen: View {
 
     @ViewBuilder
     private var selectedDayList: some View {
-        if selectedDayItems.isEmpty {
+        if selectedDayItems.isEmpty && selectedHoliday == nil {
             Text("일정이 없어요. 오른쪽 위 + 로 추가해 보세요.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -119,6 +126,22 @@ struct CalendarScreen: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
         } else {
             VStack(spacing: 8) {
+                if let selectedHoliday {
+                    HStack(spacing: 10) {
+                        Image(systemName: "flag.fill")
+                            .font(.footnote)
+                        Text(selectedHoliday)
+                            .font(.system(size: 15, weight: .medium))
+                        Spacer()
+                        Text("공휴일").font(.footnote.weight(.medium))
+                    }
+                    .foregroundStyle(Color.holidayText)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 16)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.holidayText.opacity(0.1)))
+                    .accessibilityElement(children: .combine)
+                }
+
                 ForEach(selectedDayItems) { item in
                     if let eventID = item.eventID {
                         SwipeToDeleteRow(id: item.id, openID: $openSwipeID, onDelete: { delete(eventID) }) {
@@ -207,6 +230,7 @@ struct WeekRow: View {
                         column: column,
                         isSelected: calendar.isDate(day, inSameDayAs: selectedDate),
                         isToday: calendar.isDateInToday(day),
+                        holiday: KoreanHolidays.name(on: day, calendar: calendar),
                         // 여러 날 일정은 막대로 그리므로 점에서는 뺀다
                         dotColors: dayItems.filter { !$0.isMultiDay }.prefix(3).map(\.category.color),
                         itemCount: dayItems.count,
@@ -273,6 +297,7 @@ struct DayCell: View {
     let column: Int
     let isSelected: Bool
     let isToday: Bool
+    var holiday: String? = nil
     let dotColors: [Color]
     var itemCount = 0
     var barAreaHeight: CGFloat = 0
@@ -282,9 +307,16 @@ struct DayCell: View {
     private var numberColor: Color {
         if isSelected { return .selectionText }
         if isToday { return .todayText }
-        if column == 0 { return Color(hex: 0xC8283F) }
+        if column == 0 || holiday != nil { return .holidayText }
         if column == 6 { return .accentBlue }
         return .primary
+    }
+
+    private var accessibilityText: String {
+        var parts = [DateText.monthDay.string(from: day)]
+        if let holiday { parts.append(holiday) }
+        parts.append("일정 \(itemCount)개")
+        return parts.joined(separator: ", ")
     }
 
     private var circleColor: Color {
@@ -320,7 +352,7 @@ struct DayCell: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(DateText.monthDay.string(from: day)), 일정 \(itemCount)개")
+        .accessibilityLabel(accessibilityText)
     }
 }
 

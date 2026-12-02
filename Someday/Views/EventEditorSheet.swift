@@ -24,7 +24,9 @@ struct EventEditorSheet: View {
 
     @State private var title = ""
     @State private var start: Date
-    @State private var category: EventCategory = .lecture
+    /// nil이면 첫 번째 카테고리
+    @State private var categoryID: String?
+    @State private var showNewCategory = false
     @State private var repeatOption: RepeatOption = .once
     @State private var until: Date
     @State private var isMultiDay = false
@@ -55,7 +57,7 @@ struct EventEditorSheet: View {
             : event.start
 
         _title = State(initialValue: event.title)
-        _category = State(initialValue: event.category)
+        _categoryID = State(initialValue: event.categoryID)
         _start = State(initialValue: start)
         if event.isRepeating, case .weekly(let until) = event.repeatRule {
             _repeatOption = State(initialValue: .weekly)
@@ -69,6 +71,12 @@ struct EventEditorSheet: View {
     }
 
     private var isEditing: Bool { editing != nil }
+
+    /// 고른 카테고리 (지워졌으면 첫 번째)
+    private var selectedCategoryID: String {
+        if let categoryID, store.categories.contains(where: { $0.id == categoryID }) { return categoryID }
+        return store.categories.first?.id ?? EventCategory.defaults[0].id
+    }
     private var isEditingRepeat: Bool { editing?.event.isRepeating ?? false }
 
     private var weekdayText: String { DateText.weekday.string(from: start) }
@@ -112,27 +120,37 @@ struct EventEditorSheet: View {
                 }
 
                 Section("카테고리") {
-                    HStack(spacing: 6) {
-                        ForEach(EventCategory.selectable) { item in
-                            let isOn = item == category
-                            Button {
-                                category = item
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Circle().fill(item.color).frame(width: 7, height: 7)
-                                    Text(item.name).font(.footnote.weight(.medium))
+                    // 카테고리가 많아지면 옆으로 넘겨 본다
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(store.categories) { item in
+                                let isOn = item.id == selectedCategoryID
+                                Button {
+                                    categoryID = item.id
+                                } label: {
+                                    CategoryChip(category: item, isOn: isOn)
                                 }
-                                .foregroundStyle(isOn ? Color.selectionText : Color.primary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(isOn ? Color.selectionFill : Color(.secondarySystemBackground))
-                                )
+                                .buttonStyle(.borderless)
+                                .accessibilityAddTraits(isOn ? .isSelected : [])
+                            }
+
+                            Button {
+                                showNewCategory = true
+                            } label: {
+                                Label("새 카테고리", systemImage: "plus")
+                                    .font(.footnote.weight(.medium))
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .strokeBorder(Color(.systemGray3), style: StrokeStyle(lineWidth: 1, dash: [4]))
+                                    )
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityAddTraits(isOn ? .isSelected : [])
                         }
+                        .padding(.vertical, 2)
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
 
                 if !isMultiDay {
@@ -190,6 +208,12 @@ struct EventEditorSheet: View {
                     .disabled(!canSave)
                 }
             }
+            .sheet(isPresented: $showNewCategory) {
+                CategoryEditorSheet(editing: nil) { created in
+                    categoryID = created.id   // 만든 카테고리를 바로 고름
+                }
+                .environment(store)
+            }
             .confirmationDialog(
                 dialogTitle,
                 isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
@@ -239,7 +263,7 @@ struct EventEditorSheet: View {
             var edited = editing.event   // 같은 id를 유지
             edited.title = trimmed
             edited.start = start
-            edited.category = category
+            edited.categoryID = selectedCategoryID
             edited.repeatRule = rule
             edited.endDay = isMultiDay ? endDay : nil
             store.update(edited, on: editing.day, scope: scope)
@@ -247,7 +271,7 @@ struct EventEditorSheet: View {
             store.add(ScheduleEvent(
                 title: trimmed,
                 start: start,
-                category: category,
+                categoryID: selectedCategoryID,
                 repeatRule: rule,
                 endDay: isMultiDay ? endDay : nil
             ))

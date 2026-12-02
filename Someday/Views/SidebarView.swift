@@ -7,6 +7,7 @@ struct SidebarView: View {
     var onShowPayments: () -> Void
     var onAdd: () -> Void
     var onClose: () -> Void
+    var onManageCategories: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -98,12 +99,20 @@ struct SidebarView: View {
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 2) {
-            SectionTitle("카테고리").padding(.horizontal, 8).padding(.bottom, 6)
+            HStack {
+                SectionTitle("카테고리")
+                Spacer()
+                Button("편집", action: onManageCategories)
+                    .font(.footnote.weight(.medium))
+                    .accessibilityLabel("카테고리 편집")
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 6)
 
-            ForEach(EventCategory.allCases) { category in
-                let isOn = store.isVisible(category)
+            ForEach(store.allCategories) { category in
+                let isOn = store.isVisible(category.id)
                 Button {
-                    store.toggle(category)
+                    store.toggle(category.id)
                 } label: {
                     HStack(spacing: 12) {
                         RoundedRectangle(cornerRadius: 6)

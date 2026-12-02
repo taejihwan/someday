@@ -10,9 +10,12 @@ import Foundation
 /// - `add`: 새 일정 시트
 /// - `payments`: 결제일 화면
 /// - `edit`: 오늘 첫 일정 수정 시트
+/// - `paymentsManage`: 결제일 화면의 관리 탭
+/// - `categories`: 카테고리 관리
+/// - `holiday`: 공휴일이 있는 달 (다음 공휴일로 이동해 선택)
 enum DebugLaunch {
     enum Screen: String, CaseIterable {
-        case calendar, sidebar, add, payments, edit
+        case calendar, sidebar, add, payments, edit, paymentsManage, categories, holiday
     }
 
     static var screen: Screen? {

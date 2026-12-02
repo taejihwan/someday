@@ -84,6 +84,8 @@ extension Color {
     static let selectionFill = adaptive(light: 0x141B2D, dark: 0xEEF2FA)
     /// selectionFill 위 글자색
     static let selectionText = adaptive(light: 0xFFFFFF, dark: 0x141B2D)
+    /// 일요일·공휴일 숫자
+    static let holidayText = adaptive(light: 0xC8283F, dark: 0xFF6B7F)
     /// 오늘 날짜 동그라미
     static let todayFill = adaptive(light: 0xE6EDFF, dark: 0x1E2B4D)
     /// 오늘 날짜 숫자 (다크 모드에서는 조금 밝은 파랑)

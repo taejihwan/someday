@@ -19,6 +19,7 @@ struct SomedayApp: App {
                 .task { rescheduleReminders() }
                 .onChange(of: store.events) { rescheduleReminders() }
                 .onChange(of: store.payments) { rescheduleReminders() }
+                .onChange(of: store.categories) { rescheduleReminders() }   // 알림에 카테고리 이름이 들어감
                 .onChange(of: scenePhase) { _, phase in
                     // 앱으로 돌아올 때마다 앞으로 30일 치 알림을 다시 채운다
                     if phase == .active { rescheduleReminders() }

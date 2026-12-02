@@ -13,6 +13,8 @@ struct ContentView: View {
     @State private var showAddSheet = false
     @State private var showPayments = false
     @State private var editTarget: EditTarget?
+    @State private var showCategories = false
+    @State private var paymentsTab: PaymentsView.Tab = .status
 
     /// 수정할 일정과 누른 날짜
     struct EditTarget: Identifiable {
@@ -78,7 +80,11 @@ struct ContentView: View {
                         setSidebar(open: false)
                         showAddSheet = true
                     },
-                    onClose: { setSidebar(open: false) }
+                    onClose: { setSidebar(open: false) },
+                    onManageCategories: {
+                        setSidebar(open: false)
+                        showCategories = true
+                    }
                 )
                 .frame(width: sidebarWidth)
                 .frame(maxHeight: .infinity)
@@ -91,7 +97,7 @@ struct ContentView: View {
             .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: openDebugScreen)
             .navigationDestination(isPresented: $showPayments) {
-                PaymentsView()
+                PaymentsView(initialTab: paymentsTab)
                     .environment(store)
             }
             .sheet(isPresented: $showAddSheet) {
@@ -100,6 +106,10 @@ struct ContentView: View {
                     month = savedDate
                 }
                 .environment(store)
+            }
+            .sheet(isPresented: $showCategories) {
+                CategoryManagerView()
+                    .environment(store)
             }
             .sheet(item: $editTarget) { target in
                 if let event = store.event(id: target.eventID) {
@@ -145,6 +155,19 @@ struct ContentView: View {
         case .sidebar: isSidebarOpen = true
         case .add: showAddSheet = true
         case .payments: showPayments = true
+        case .paymentsManage:
+            paymentsTab = .manage
+            showPayments = true
+        case .categories: showCategories = true
+        case .holiday:
+            // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음)
+            let calendar = store.calendar
+            if let day = (1...400).lazy
+                .compactMap({ calendar.date(byAdding: .day, value: $0, to: .now) })
+                .first(where: { KoreanHolidays.holidays(on: $0, calendar: calendar).contains(where: \.isSubstitute) }) {
+                selectedDate = day
+                month = day
+            }
         case .edit:
             if let eventID = store.items(on: .now).compactMap(\.eventID).first {
                 editTarget = EditTarget(eventID: eventID, day: .now)

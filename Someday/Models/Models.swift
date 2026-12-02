@@ -2,35 +2,39 @@ import SwiftUI
 
 // MARK: - 카테고리
 
-enum EventCategory: String, CaseIterable, Identifiable {
-    case lecture, task, meeting, exam, personal, payment
+/// 일정 카테고리. 기본 5개 + 사용자가 만든 것. 결제는 따로 관리하는 고정 카테고리.
+struct EventCategory: Identifiable, Hashable {
+    let id: String
+    var name: String
+    var colorHex: UInt32
 
-    var id: String { rawValue }
+    var color: Color { Color(hex: colorHex) }
+    var isPayment: Bool { id == Self.payment.id }
 
-    var name: String {
-        switch self {
-        case .lecture: "수업"
-        case .task: "과제"
-        case .meeting: "약속"
-        case .exam: "시험"
-        case .personal: "개인"
-        case .payment: "결제"
-        }
+    init(id: String = UUID().uuidString, name: String, colorHex: UInt32) {
+        self.id = id
+        self.name = name
+        self.colorHex = colorHex
     }
 
-    var color: Color {
-        switch self {
-        case .lecture: Color(hex: 0x2F6BFF)
-        case .task: Color(hex: 0xE8730C)
-        case .meeting: Color(hex: 0x14996B)
-        case .exam: Color(hex: 0xD2364B)
-        case .personal: Color(hex: 0x7C4DDB)
-        case .payment: Color(hex: 0x0E8F9A)
-        }
-    }
+    /// 결제일 (사용자가 지우거나 고칠 수 없음)
+    static let payment = EventCategory(id: "payment", name: "결제", colorHex: 0x0E8F9A)
 
-    /// 새 일정 화면에서 고를 수 있는 카테고리 (결제는 결제일로 따로 관리)
-    static var selectable: [EventCategory] { allCases.filter { $0 != .payment } }
+    /// 처음 설치했을 때 있는 카테고리
+    static let defaults: [EventCategory] = [
+        EventCategory(id: "lecture", name: "수업", colorHex: 0x2F6BFF),
+        EventCategory(id: "task", name: "과제", colorHex: 0xE8730C),
+        EventCategory(id: "meeting", name: "약속", colorHex: 0x14996B),
+        EventCategory(id: "exam", name: "시험", colorHex: 0xD2364B),
+        EventCategory(id: "personal", name: "개인", colorHex: 0x7C4DDB),
+    ]
+
+    /// 카테고리를 만들 때 고를 수 있는 색 (흰 글자가 잘 보이는 진한 색만)
+    static let palette: [UInt32] = [
+        0x2F6BFF, 0x1B8FD6, 0x0E8F9A, 0x14996B, 0x5B9A1E,
+        0xC28A00, 0xE8730C, 0xD2364B, 0xD43F8D, 0x7C4DDB,
+        0x5A5FCF, 0x8A6A4F, 0x5E6B7D,
+    ]
 }
 
 // MARK: - 일정
@@ -45,7 +49,7 @@ struct ScheduleEvent: Identifiable, Equatable {
     let id = UUID()
     var title: String
     var start: Date
-    var category: EventCategory
+    var categoryID: String
     var repeatRule: RepeatRule = .once
     /// 여러 날 일정의 마지막 날. nil이면 하루 일정.
     /// 여러 날 일정은 반복하지 않는다 (endDay가 있으면 repeatRule은 무시).
@@ -90,7 +94,7 @@ struct ScheduleEvent: Identifiable, Equatable {
 
     /// 같은 내용으로 새 id를 가진 일정 (반복 일정을 나눌 때)
     func copyWithNewID() -> ScheduleEvent {
-        ScheduleEvent(title: title, start: start, category: category, repeatRule: repeatRule, endDay: endDay)
+        ScheduleEvent(title: title, start: start, categoryID: categoryID, repeatRule: repeatRule, endDay: endDay)
     }
 
     func repeatText(calendar: Calendar) -> String? {

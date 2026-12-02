@@ -15,6 +15,9 @@
   - 반복 일정은 "이 일정만 / 이후 일정 모두"를 골라서 수정·삭제
 - **여러 날 일정**: 시작일~종료일을 정하면 달력에 날짜를 가로질러 이어진 막대로 표시 (주가 바뀌면 다음 줄로 이어짐)
 - **결제일**: 다음 결제까지 남은 기간을 링 그래프와 막대 그래프로 표시 (D-day)
+  - 관리 탭: 결제 추가, 눌러서 수정, 밀어서 삭제 (29~31일 결제는 그 날짜가 없는 달엔 말일)
+- **공휴일**: 신정·설날·삼일절·어린이날·부처님오신날·현충일·광복절·추석·개천절·한글날·성탄절, 대체공휴일 자동 계산, 선거일. 달력에 빨간 숫자, 날짜를 누르면 이름 표시
+- **카테고리 만들기**: 사이드바 카테고리 "편집"에서 추가(이름 + 색), 수정, 삭제, 순서 바꾸기. 새 일정 화면에서도 바로 만들 수 있음
 - **미리 알림**: 일정은 시작 1시간 전, 결제는 결제일 하루 전 오전 9시에 알림
   - 처음 실행할 때 알림 권한을 물어봄
   - iOS 제한(앱당 대기 알림 64개) 때문에 앞으로 30일 중 가까운 60개만 예약하고, 앱을 열 때마다 다시 채움
@@ -27,9 +30,9 @@
 ## 화면 보면서 작업하기
 - **Xcode 프리뷰**: 각 화면 파일 아래 `#Preview` (캘린더, 다크 모드, 사이드바, 새 일정, 일정 수정, 결제일). 파일을 열고 ⌥⌘↩로 캔버스 열기
 - **특정 화면으로 바로 실행** (Debug 빌드만): Xcode에서 Product → Scheme → Edit Scheme → Run → Arguments에 `-screen sidebar` 추가
-  - `calendar` · `sidebar` · `add` · `edit` · `payments`
+  - `calendar` · `sidebar` · `add` · `edit` · `payments` · `paymentsManage` · `categories` · `holiday`
   - 이 옵션으로 켜면 알림 권한 창은 뜨지 않음
-- **스크린샷 한 번에 찍기** (Mac): `scripts/screenshots.sh` → `screenshots/` 폴더에 10장
+- **스크린샷 한 번에 찍기** (Mac): `scripts/screenshots.sh` → `screenshots/` 폴더에 화면마다 라이트/다크 2장씩
 
 ## GitHub
 - **빌드 자동 확인**: `main`에 푸시하거나 PR을 열면 GitHub Actions(macOS)가 시뮬레이터용으로 빌드 (`.github/workflows/build.yml`)
@@ -43,6 +46,7 @@ Someday/
 ├── SomedayApp.swift           앱 시작점
 ├── Models/
 │   ├── Models.swift           카테고리, 일정, 반복 규칙, 결제, 남은 기간 계산
+│   ├── Holidays.swift         한국 공휴일, 대체공휴일 계산
 │   └── Helpers.swift          달력 계산, 날짜 포맷, 색상
 ├── Store/
 │   ├── ScheduleStore.swift    데이터 보관 + 조회 (@Observable), 미리 알림 계산
@@ -54,12 +58,14 @@ Someday/
 │   ├── CalendarScreen.swift   달력, 날짜 칸, 일정 줄
 │   ├── SidebarView.swift      사이드바, 막대 그래프
 │   ├── EventEditorSheet.swift 새 일정 / 일정 수정·삭제 (반복, 여러 날)
-│   └── PaymentsView.swift     결제일 화면 (링 그래프)
+│   ├── CategoryViews.swift    카테고리 관리, 카테고리 만들기/수정
+│   └── PaymentsView.swift     결제일 화면 (현황: 링 그래프 / 관리: 추가·수정·삭제)
 └── Assets.xcassets
 ```
 
 ## 할 일
 - [ ] SwiftData로 일정/결제 저장 (지금은 메모리에만 있어서 앱을 끄면 사라짐)
-- [ ] 결제일 추가/수정 화면
+- [x] 결제일 추가/수정 화면
+- [ ] 공휴일 표를 2031년 이후로 늘리기, 임시공휴일 발표되면 추가
 - [x] 일정 수정/삭제 (반복 일정은 "이 일정만 / 이후 모두")
 - [x] 결제일 전 알림 / 일정 1시간 전 알림

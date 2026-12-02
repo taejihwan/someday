@@ -5,7 +5,9 @@ import Observation
 final class ScheduleStore {
     var events: [ScheduleEvent] = []
     var payments: [Payment] = []
-    var hiddenCategories: Set<EventCategory> = []
+    /// 사용자가 고칠 수 있는 일정 카테고리 (결제 제외)
+    var categories: [EventCategory] = EventCategory.defaults
+    var hiddenCategoryIDs: Set<String> = []
     let calendar: Calendar
 
     init(today: Date = .now, calendar: Calendar = .korean) {
@@ -92,16 +94,66 @@ final class ScheduleStore {
         events.removeAll { $0.id == eventID }
     }
 
-    func isVisible(_ category: EventCategory) -> Bool {
-        !hiddenCategories.contains(category)
+    // MARK: - 카테고리
+
+    /// 사이드바에 보여 줄 전체 카테고리 (결제 포함)
+    var allCategories: [EventCategory] { categories + [.payment] }
+
+    func category(id: String) -> EventCategory {
+        if id == EventCategory.payment.id { return .payment }
+        // 지운 카테고리를 가리키는 일정은 없지만, 혹시 있으면 회색 "기타"로
+        return categories.first { $0.id == id } ?? EventCategory(id: id, name: "기타", colorHex: 0x8E8E93)
     }
 
-    func toggle(_ category: EventCategory) {
-        if hiddenCategories.contains(category) {
-            hiddenCategories.remove(category)
-        } else {
-            hiddenCategories.insert(category)
+    func addCategory(_ category: EventCategory) {
+        categories.append(category)
+    }
+
+    func updateCategory(_ category: EventCategory) {
+        guard let index = categories.firstIndex(where: { $0.id == category.id }) else { return }
+        categories[index] = category
+    }
+
+    /// 카테고리 삭제. 그 카테고리의 일정은 남은 첫 번째 카테고리로 옮긴다. 마지막 하나는 지울 수 없다.
+    func deleteCategory(id: String) {
+        guard categories.count > 1, let fallback = categories.first(where: { $0.id != id }) else { return }
+        categories.removeAll { $0.id == id }
+        hiddenCategoryIDs.remove(id)
+        for index in events.indices where events[index].categoryID == id {
+            events[index].categoryID = fallback.id
         }
+    }
+
+    /// 이 카테고리를 쓰는 일정 수 (반복 일정도 1개로)
+    func eventCount(categoryID: String) -> Int {
+        events.filter { $0.categoryID == categoryID }.count
+    }
+
+    func isVisible(_ categoryID: String) -> Bool {
+        !hiddenCategoryIDs.contains(categoryID)
+    }
+
+    func toggle(_ categoryID: String) {
+        if hiddenCategoryIDs.contains(categoryID) {
+            hiddenCategoryIDs.remove(categoryID)
+        } else {
+            hiddenCategoryIDs.insert(categoryID)
+        }
+    }
+
+    // MARK: - 결제
+
+    func addPayment(_ payment: Payment) {
+        payments.append(payment)
+    }
+
+    func updatePayment(_ payment: Payment) {
+        guard let index = payments.firstIndex(where: { $0.id == payment.id }) else { return }
+        payments[index] = payment
+    }
+
+    func deletePayment(id: UUID) {
+        payments.removeAll { $0.id == id }
     }
 
     // MARK: - 조회
@@ -111,7 +163,7 @@ final class ScheduleStore {
         var result: [DayItem] = []
         let dayKey = Int(calendar.startOfDay(for: day).timeIntervalSince1970)
 
-        for event in events where isVisible(event.category) && event.occurs(on: day, calendar: calendar) {
+        for event in events where isVisible(event.categoryID) && event.occurs(on: day, calendar: calendar) {
             let time = calendar.dateComponents([.hour, .minute], from: event.start)
             let isContinuation = !event.starts(on: day, calendar: calendar)
             let dayNumber = calendar.daysBetween(event.start, day) + 1
@@ -120,7 +172,7 @@ final class ScheduleStore {
                 title: event.title,
                 // 여러 날 일정은 첫날만 시작 시간, 다음 날부터는 몇째 날인지
                 trailing: isContinuation ? "\(dayNumber)일째" : DateText.time.string(from: event.start),
-                category: event.category,
+                category: category(id: event.categoryID),
                 repeatText: event.repeatText(calendar: calendar),
                 spanText: event.spanText(calendar: calendar),
                 isContinuation: isContinuation,
@@ -130,7 +182,7 @@ final class ScheduleStore {
             ))
         }
 
-        if isVisible(.payment) {
+        if isVisible(EventCategory.payment.id) {
             for payment in payments where calendar.isDate(day, inSameDayAs: payment.dueDate(inMonthOf: day, calendar: calendar)) {
                 result.append(DayItem(
                     id: "\(payment.id)-\(dayKey)",
@@ -164,7 +216,7 @@ final class ScheduleStore {
 
         struct Candidate { let event: ScheduleEvent; let startColumn: Int; let endColumn: Int }
         var candidates: [Candidate] = []
-        for event in events where isVisible(event.category) && event.isMultiDay(calendar: calendar) {
+        for event in events where isVisible(event.categoryID) && event.isMultiDay(calendar: calendar) {
             let hits = columns.filter { event.occurs(on: $0.1, calendar: calendar) }
             guard let start = hits.first, let end = hits.last else { continue }
             candidates.append(Candidate(event: event, startColumn: start.0, endColumn: end.0))
@@ -191,7 +243,7 @@ final class ScheduleStore {
             result.append(WeekSpan(
                 id: "\(event.id)-\(Int(firstColumn.1.timeIntervalSince1970))",
                 title: event.title,
-                category: event.category,
+                category: category(id: event.categoryID),
                 startColumn: candidate.startColumn,
                 endColumn: candidate.endColumn,
                 lane: lane,
@@ -232,7 +284,7 @@ final class ScheduleStore {
                 result.append(Reminder(
                     id: "event-\(event.id)-\(dayKey)",
                     title: event.title,
-                    body: "1시간 뒤 \(DateText.time.string(from: occurrence))에 시작해요 · \(event.category.name)",
+                    body: "1시간 뒤 \(DateText.time.string(from: occurrence))에 시작해요 · \(category(id: event.categoryID).name)",
                     fireDate: fire
                 ))
             }
@@ -266,13 +318,13 @@ final class ScheduleStore {
     /// 숨김 여부와 상관없이 이번 달 카테고리별 개수
     func count(of category: EventCategory, inMonthOf month: Date) -> Int {
         calendar.daysInMonth(of: month).reduce(0) { total, day in
-            if category == .payment {
+            if category.isPayment {
                 return total + payments.filter { calendar.isDate(day, inSameDayAs: $0.dueDate(inMonthOf: day, calendar: calendar)) }.count
             }
             // 여러 날 일정은 시작일(지난달에 시작했으면 이번 달 1일)에만 센다
             let isFirstDay = calendar.isDate(day, inSameDayAs: calendar.startOfMonth(for: month))
             return total + events.filter {
-                $0.category == category
+                $0.categoryID == category.id
                     && (isFirstDay ? $0.occurs(on: day, calendar: calendar) : $0.starts(on: day, calendar: calendar))
             }.count
         }
@@ -288,16 +340,16 @@ final class ScheduleStore {
         }
 
         events = [
-            ScheduleEvent(title: "전공 수업", start: day(0, 10), category: .lecture,
+            ScheduleEvent(title: "전공 수업", start: day(0, 10), categoryID: "lecture",
                           repeatRule: .weekly(until: day(21, 0))),
-            ScheduleEvent(title: "일정 앱 화면 기획", start: day(0, 14), category: .personal),
-            ScheduleEvent(title: "동아리 MT", start: day(1, 14), category: .meeting, endDay: day(2, 0)),
-            ScheduleEvent(title: "친구들과 저녁 약속", start: day(2, 19), category: .meeting),
-            ScheduleEvent(title: "과제 제출 마감", start: day(6, 23, 59), category: .task),
-            ScheduleEvent(title: "전공 퀴즈", start: day(9, 13), category: .exam),
-            ScheduleEvent(title: "기말고사 기간", start: day(13, 9), category: .exam, endDay: day(17, 0)),
-            ScheduleEvent(title: "가족 여행", start: day(17, 8), category: .personal, endDay: day(20, 0)),
-            ScheduleEvent(title: "팀 프로젝트 발표", start: day(16, 15), category: .task)
+            ScheduleEvent(title: "일정 앱 화면 기획", start: day(0, 14), categoryID: "personal"),
+            ScheduleEvent(title: "동아리 MT", start: day(1, 14), categoryID: "meeting", endDay: day(2, 0)),
+            ScheduleEvent(title: "친구들과 저녁 약속", start: day(2, 19), categoryID: "meeting"),
+            ScheduleEvent(title: "과제 제출 마감", start: day(6, 23, 59), categoryID: "task"),
+            ScheduleEvent(title: "전공 퀴즈", start: day(9, 13), categoryID: "exam"),
+            ScheduleEvent(title: "기말고사 기간", start: day(13, 9), categoryID: "exam", endDay: day(17, 0)),
+            ScheduleEvent(title: "가족 여행", start: day(17, 8), categoryID: "personal", endDay: day(20, 0)),
+            ScheduleEvent(title: "팀 프로젝트 발표", start: day(16, 15), categoryID: "task")
         ]
 
         payments = [
