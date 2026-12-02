@@ -27,6 +27,8 @@ struct CalendarScreen: View {
             weekdayRow
             monthGrid
                 .frame(maxHeight: isDayOpen ? nil : .infinity, alignment: .top)
+                // 아래 목록이 열려도 달력은 줄어들지 않고 제 높이를 지킨다 (점·막대가 잘리지 않게)
+                .fixedSize(horizontal: false, vertical: isDayOpen)
             if isDayOpen {
                 dayPanel
                     .transition(.move(edge: .bottom).combined(with: .opacity))
