@@ -145,6 +145,13 @@ struct Payment: Identifiable, Equatable {
 
     var amountText: String { "\(amount.formatted())원" }
 
+    /// 달력·목록에 보일 때의 카테고리: "결제" 그대로지만 색은 이 결제에 고른 그래프 색
+    /// (숨기기 등은 id가 같아서 결제 카테고리 하나로 동작)
+    var displayCategory: EventCategory {
+        guard let colorHex else { return .payment }
+        return EventCategory(id: EventCategory.payment.id, name: EventCategory.payment.name, colorHex: colorHex)
+    }
+
     var isYearly: Bool { cycle != .monthly }
 
     /// 한 달로 나눈 금액 (매년 결제는 12로 나눔) — 월 합계용

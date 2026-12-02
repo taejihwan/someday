@@ -260,7 +260,7 @@ final class ScheduleStore {
             let next = payment.status(today: today, calendar: calendar).next
             results.append(SearchResult(id: "p-\(payment.id)", kind: .payment, title: payment.name,
                                         subtitle: "\(payment.cycleText) · \(payment.amountText)",
-                                        category: .payment, date: next))
+                                        category: payment.displayCategory, date: next))
         }
         for todo in todos where matches(todo.title) {
             let due = todo.dueDate.map { DateText.short.string(from: $0) + " 마감" } ?? "마감일 없음"
@@ -335,7 +335,7 @@ final class ScheduleStore {
                     id: "\(payment.id)-\(dayKey)",
                     title: "\(payment.name) 결제",
                     trailing: payment.amountText,
-                    category: .payment,
+                    category: payment.displayCategory,
                     repeatText: payment.cycleText + (paid ? " · 결제 완료" : ""),
                     sortKey: -1
                 ))
