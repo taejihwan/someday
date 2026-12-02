@@ -6,6 +6,13 @@ struct CalendarScreen: View {
     @Binding var selectedDate: Date
     var onMenu: () -> Void
     var onAdd: () -> Void
+    var onEdit: (UUID, Date) -> Void = { _, _ in }
+    var onShowPayments: () -> Void = {}
+
+    /// 스와이프로 지우려는 반복 일정 (이 일정만 / 이후 모두를 물어봄)
+    @State private var repeatToDelete: UUID?
+    /// 지금 삭제 버튼이 열려 있는 줄
+    @State private var openSwipeID: String?
 
     private var calendar: Calendar { store.calendar }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
@@ -113,9 +120,54 @@ struct CalendarScreen: View {
         } else {
             VStack(spacing: 8) {
                 ForEach(selectedDayItems) { item in
-                    EventRow(item: item)
+                    if let eventID = item.eventID {
+                        SwipeToDeleteRow(id: item.id, openID: $openSwipeID, onDelete: { delete(eventID) }) {
+                            EventRow(item: item, showsChevron: true)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            // 삭제 버튼이 열려 있으면 먼저 닫는다
+                            if openSwipeID != nil {
+                                withAnimation { openSwipeID = nil }
+                            } else {
+                                onEdit(eventID, selectedDate)
+                            }
+                        }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("눌러서 수정")
+                    } else {
+                        // 결제는 결제일 화면에서 관리
+                        EventRow(item: item, showsChevron: true)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: onShowPayments)
+                            .accessibilityAddTraits(.isButton)
+                    }
                 }
             }
+            .onChange(of: selectedDate) { openSwipeID = nil }
+            .confirmationDialog(
+                "반복 일정을 삭제할까요?",
+                isPresented: Binding(get: { repeatToDelete != nil }, set: { if !$0 { repeatToDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: repeatToDelete
+            ) { eventID in
+                Button("이 일정만 삭제", role: .destructive) {
+                    withAnimation { store.delete(eventID: eventID, on: selectedDate, scope: .thisOnly) }
+                }
+                Button("이후 일정 모두 삭제", role: .destructive) {
+                    withAnimation { store.delete(eventID: eventID, on: selectedDate, scope: .thisAndFollowing) }
+                }
+                Button("취소", role: .cancel) {}
+            }
+        }
+    }
+
+    private func delete(_ eventID: UUID) {
+        openSwipeID = nil
+        if store.event(id: eventID)?.isRepeating == true {
+            repeatToDelete = eventID
+        } else {
+            withAnimation { store.delete(eventID: eventID, on: selectedDate, scope: .thisAndFollowing) }
         }
     }
 
@@ -276,6 +328,7 @@ struct DayCell: View {
 
 struct EventRow: View {
     let item: DayItem
+    var showsChevron = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -303,10 +356,93 @@ struct EventRow: View {
 
             Text(item.trailing)
                 .font(.footnote.weight(.medium))
+
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.vertical, 14)
         .padding(.horizontal, 16)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+    }
+}
+
+// MARK: - 스와이프 삭제
+
+/// 왼쪽에서 오른쪽으로 밀면 왼쪽에 삭제 버튼이 나오는 줄.
+/// 조금 밀면 버튼이 열린 채 멈추고, 끝까지 길게 밀면 바로 삭제한다.
+struct SwipeToDeleteRow<Content: View>: View {
+    let id: String
+    @Binding var openID: String?
+    let onDelete: () -> Void
+    @ViewBuilder let content: Content
+
+    @State private var dragX: CGFloat = 0
+    @State private var isHorizontal: Bool?
+
+    private let buttonWidth: CGFloat = 84
+    private let fullSwipe: CGFloat = 200
+    private var isOpen: Bool { openID == id }
+    private var offset: CGFloat { max(0, (isOpen ? buttonWidth : 0) + dragX) }
+
+    var body: some View {
+        content
+            .offset(x: offset)
+            .background(alignment: .leading) {
+                // 밀면 드러나는 빨간 삭제 영역 (줄과 같은 크기)
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color(hex: 0xD2364B))
+                    .overlay(alignment: .leading) {
+                        Button(action: onDelete) {
+                            VStack(spacing: 2) {
+                                Image(systemName: "trash")
+                                Text("삭제").font(.caption.bold())
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: max(buttonWidth, offset))
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .opacity(offset > 0 ? 1 : 0)
+            }
+            .simultaneousGesture(dragGesture)
+            .accessibilityAction(named: "삭제", onDelete)
+            .onChange(of: openID) { _, newValue in
+                if newValue != id { dragX = 0 }
+            }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                // 처음 움직인 방향으로 가로/세로를 정한다 (세로면 스크롤에 맡김)
+                if isHorizontal == nil {
+                    isHorizontal = abs(value.translation.width) > abs(value.translation.height)
+                }
+                guard isHorizontal == true else { return }
+                if openID != nil && !isOpen { openID = nil }   // 다른 줄이 열려 있으면 닫기
+                dragX = value.translation.width
+            }
+            .onEnded { value in
+                defer { isHorizontal = nil }
+                guard isHorizontal == true else { return }
+                let total = (isOpen ? buttonWidth : 0) + value.translation.width
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+                    dragX = 0
+                    if total > fullSwipe {
+                        openID = nil
+                        onDelete()
+                    } else if total > buttonWidth * 0.5 {
+                        openID = id
+                    } else {
+                        openID = nil
+                    }
+                }
+            }
     }
 }
 

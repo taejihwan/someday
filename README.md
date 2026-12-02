@@ -11,6 +11,8 @@
   - 카테고리 체크로 숨기기/보이기
   - 다가오는 일정 (날짜별 묶음)
 - **새 일정**: 그날만 / 매주 반복 — 매주 반복은 반드시 종료일까지만
+- **일정 수정 / 삭제**: 날짜 아래 일정을 누르면 수정, 왼쪽에서 오른쪽으로 밀면 삭제 버튼 (길게 밀면 바로 삭제)
+  - 반복 일정은 "이 일정만 / 이후 일정 모두"를 골라서 수정·삭제
 - **여러 날 일정**: 시작일~종료일을 정하면 달력에 날짜를 가로질러 이어진 막대로 표시 (주가 바뀌면 다음 줄로 이어짐)
 - **결제일**: 다음 결제까지 남은 기간을 링 그래프와 막대 그래프로 표시 (D-day)
 - **미리 알림**: 일정은 시작 1시간 전, 결제는 결제일 하루 전 오전 9시에 알림
@@ -23,16 +25,16 @@
 3. iPhone 시뮬레이터로 실행
 
 ## 화면 보면서 작업하기
-- **Xcode 프리뷰**: 각 화면 파일 아래 `#Preview` (캘린더, 다크 모드, 사이드바, 새 일정, 결제일). 파일을 열고 ⌥⌘↩로 캔버스 열기
+- **Xcode 프리뷰**: 각 화면 파일 아래 `#Preview` (캘린더, 다크 모드, 사이드바, 새 일정, 일정 수정, 결제일). 파일을 열고 ⌥⌘↩로 캔버스 열기
 - **특정 화면으로 바로 실행** (Debug 빌드만): Xcode에서 Product → Scheme → Edit Scheme → Run → Arguments에 `-screen sidebar` 추가
-  - `calendar` · `sidebar` · `add` · `payments`
+  - `calendar` · `sidebar` · `add` · `edit` · `payments`
   - 이 옵션으로 켜면 알림 권한 창은 뜨지 않음
-- **스크린샷 한 번에 찍기** (Mac): `scripts/screenshots.sh` → `screenshots/` 폴더에 8장
+- **스크린샷 한 번에 찍기** (Mac): `scripts/screenshots.sh` → `screenshots/` 폴더에 10장
 
 ## GitHub
 - **빌드 자동 확인**: `main`에 푸시하거나 PR을 열면 GitHub Actions(macOS)가 시뮬레이터용으로 빌드 (`.github/workflows/build.yml`)
 - **이슈 / PR 양식**: 버그 제보, 기능 제안, PR 체크리스트 (`.github/`)
-- **화면 스크린샷**: 앱 코드를 푸시하면 시뮬레이터(iPhone 16)에서 화면별 라이트/다크 스크린샷을 찍어 Actions 실행 페이지의 **Artifacts → screenshots**에 올림 (`.github/workflows/screenshots.yml`)
+- **화면 스크린샷**: 앱 코드를 푸시하면 시뮬레이터(iPhone 16)에서 화면별 라이트/다크 스크린샷을 찍어 [`screenshots` 브랜치](https://github.com/taejihwan/someday/tree/screenshots)의 브랜치별 폴더에 올림 (폴더를 열면 사진이 바로 보임, Actions Artifacts에도 있음) (`.github/workflows/screenshots.yml`)
 - **Dependabot**: 워크플로의 Actions 버전을 매달 확인
 
 ## 구조
@@ -51,7 +53,7 @@ Someday/
 │   ├── ContentView.swift      캘린더 + 사이드바 드로어, 스와이프 제스처
 │   ├── CalendarScreen.swift   달력, 날짜 칸, 일정 줄
 │   ├── SidebarView.swift      사이드바, 막대 그래프
-│   ├── AddEventSheet.swift    새 일정 (반복 설정)
+│   ├── EventEditorSheet.swift 새 일정 / 일정 수정·삭제 (반복, 여러 날)
 │   └── PaymentsView.swift     결제일 화면 (링 그래프)
 └── Assets.xcassets
 ```
@@ -59,5 +61,5 @@ Someday/
 ## 할 일
 - [ ] SwiftData로 일정/결제 저장 (지금은 메모리에만 있어서 앱을 끄면 사라짐)
 - [ ] 결제일 추가/수정 화면
-- [ ] 일정 수정/삭제 (반복 일정은 "이 일정만 / 이후 모두")
+- [x] 일정 수정/삭제 (반복 일정은 "이 일정만 / 이후 모두")
 - [x] 결제일 전 알림 / 일정 1시간 전 알림

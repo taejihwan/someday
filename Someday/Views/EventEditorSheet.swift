@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// 새 일정 추가
+/// 새 일정 추가 / 일정 수정
+/// - 수정할 때 반복 일정이면 저장·삭제 전에 "이 일정만 / 이후 일정 모두"를 고른다
 /// - 반복: "그날만" 또는 "매주 ○요일"
 /// - 매주 반복은 반드시 종료일까지만 (종료일은 시작일 이후로만 고를 수 있음)
 /// - 여러 날 일정: 시작일 ~ 종료일, 달력에 이어진 막대로 표시. 반복은 할 수 없음
-struct AddEventSheet: View {
+struct EventEditorSheet: View {
     @Environment(ScheduleStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
@@ -12,8 +13,14 @@ struct AddEventSheet: View {
         case once, weekly
     }
 
+    private enum PendingAction {
+        case save, delete
+    }
+
     private let calendar: Calendar
     private let onSaved: (Date) -> Void
+    /// 수정 중인 일정과 누른 날짜 (nil이면 새 일정)
+    private let editing: (event: ScheduleEvent, day: Date)?
 
     @State private var title = ""
     @State private var start: Date
@@ -22,15 +29,47 @@ struct AddEventSheet: View {
     @State private var until: Date
     @State private var isMultiDay = false
     @State private var endDay: Date
+    @State private var pendingAction: PendingAction?
 
+    /// 새 일정
     init(initialDate: Date, calendar: Calendar, onSaved: @escaping (Date) -> Void) {
         let start = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: initialDate) ?? initialDate
         self.calendar = calendar
         self.onSaved = onSaved
+        self.editing = nil
         _start = State(initialValue: start)
         _until = State(initialValue: calendar.date(byAdding: .weekOfYear, value: 4, to: start) ?? start)
         _endDay = State(initialValue: calendar.date(byAdding: .day, value: 1, to: start) ?? start)
     }
+
+    /// 일정 수정. `day`는 달력에서 누른 날 (반복 일정이면 그 회차)
+    init(editing event: ScheduleEvent, on day: Date, calendar: Calendar, onSaved: @escaping (Date) -> Void) {
+        self.calendar = calendar
+        self.onSaved = onSaved
+        self.editing = (event, day)
+
+        // 반복 일정은 누른 회차 날짜로, 나머지는 원래 시작일로 채운다
+        let time = calendar.dateComponents([.hour, .minute], from: event.start)
+        let start = event.isRepeating
+            ? calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day) ?? event.start
+            : event.start
+
+        _title = State(initialValue: event.title)
+        _category = State(initialValue: event.category)
+        _start = State(initialValue: start)
+        if event.isRepeating, case .weekly(let until) = event.repeatRule {
+            _repeatOption = State(initialValue: .weekly)
+            _until = State(initialValue: until)
+        } else {
+            _until = State(initialValue: calendar.date(byAdding: .weekOfYear, value: 4, to: start) ?? start)
+        }
+        let isMultiDay = event.isMultiDay(calendar: calendar)
+        _isMultiDay = State(initialValue: isMultiDay)
+        _endDay = State(initialValue: isMultiDay ? (event.endDay ?? start) : (calendar.date(byAdding: .day, value: 1, to: start) ?? start))
+    }
+
+    private var isEditing: Bool { editing != nil }
+    private var isEditingRepeat: Bool { editing?.event.isRepeating ?? false }
 
     private var weekdayText: String { DateText.weekday.string(from: start) }
 
@@ -127,17 +166,47 @@ struct AddEventSheet: View {
                         }
                     }
                 }
+
+                if isEditing {
+                    Section {
+                        Button("일정 삭제", role: .destructive) {
+                            pendingAction = .delete
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
             }
-            .navigationTitle("새 일정")
+            .navigationTitle(isEditing ? "일정 수정" : "새 일정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("취소") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("저장", action: save)
-                        .disabled(!canSave)
+                    Button("저장") {
+                        // 반복 일정을 고치면 어디까지 바꿀지 먼저 묻는다
+                        if isEditingRepeat { pendingAction = .save } else { save(scope: .thisAndFollowing) }
+                    }
+                    .disabled(!canSave)
                 }
+            }
+            .confirmationDialog(
+                dialogTitle,
+                isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingAction
+            ) { action in
+                if isEditingRepeat {
+                    Button(action == .delete ? "이 일정만 삭제" : "이 일정만 변경", role: action == .delete ? .destructive : nil) {
+                        perform(action, scope: .thisOnly)
+                    }
+                    Button(action == .delete ? "이후 일정 모두 삭제" : "이후 일정 모두 변경", role: action == .delete ? .destructive : nil) {
+                        perform(action, scope: .thisAndFollowing)
+                    }
+                } else {
+                    Button("삭제", role: .destructive) { perform(action, scope: .thisAndFollowing) }
+                }
+                Button("취소", role: .cancel) {}
             }
             .onChange(of: start) { _, newStart in
                 // 시작일을 종료일 뒤로 옮기면 종료일도 따라감
@@ -147,22 +216,60 @@ struct AddEventSheet: View {
         }
     }
 
-    private func save() {
+    private var dialogTitle: String {
+        switch pendingAction {
+        case .delete: isEditingRepeat ? "반복 일정을 삭제할까요?" : "이 일정을 삭제할까요?"
+        default: "반복 일정을 어떻게 바꿀까요?"
+        }
+    }
+
+    private func perform(_ action: PendingAction, scope: EditScope) {
+        switch action {
+        case .save: save(scope: scope)
+        case .delete: delete(scope: scope)
+        }
+    }
+
+    private func save(scope: EditScope) {
         // 여러 날 일정은 반복하지 않는다
         let rule: RepeatRule = !isMultiDay && repeatOption == .weekly ? .weekly(until: until) : .once
-        store.add(ScheduleEvent(
-            title: title.trimmingCharacters(in: .whitespaces),
-            start: start,
-            category: category,
-            repeatRule: rule,
-            endDay: isMultiDay ? endDay : nil
-        ))
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+
+        if let editing {
+            var edited = editing.event   // 같은 id를 유지
+            edited.title = trimmed
+            edited.start = start
+            edited.category = category
+            edited.repeatRule = rule
+            edited.endDay = isMultiDay ? endDay : nil
+            store.update(edited, on: editing.day, scope: scope)
+        } else {
+            store.add(ScheduleEvent(
+                title: trimmed,
+                start: start,
+                category: category,
+                repeatRule: rule,
+                endDay: isMultiDay ? endDay : nil
+            ))
+        }
         onSaved(start)
+        dismiss()
+    }
+
+    private func delete(scope: EditScope) {
+        guard let editing else { return }
+        store.delete(eventID: editing.event.id, on: editing.day, scope: scope)
         dismiss()
     }
 }
 
 #Preview("새 일정") {
-    AddEventSheet(initialDate: .now, calendar: .korean) { _ in }
+    EventEditorSheet(initialDate: .now, calendar: .korean) { _ in }
         .environment(ScheduleStore())
+}
+
+#Preview("일정 수정") {
+    let store = ScheduleStore()
+    return EventEditorSheet(editing: store.events[0], on: .now, calendar: store.calendar) { _ in }
+        .environment(store)
 }

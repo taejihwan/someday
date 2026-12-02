@@ -12,6 +12,14 @@ struct ContentView: View {
     @State private var dragX: CGFloat = 0
     @State private var showAddSheet = false
     @State private var showPayments = false
+    @State private var editTarget: EditTarget?
+
+    /// 수정할 일정과 누른 날짜
+    struct EditTarget: Identifiable {
+        let eventID: UUID
+        let day: Date
+        var id: UUID { eventID }
+    }
 
     private let sidebarWidth: CGFloat = 304
     private let edgeWidth: CGFloat = 16
@@ -32,7 +40,9 @@ struct ContentView: View {
                     month: $month,
                     selectedDate: $selectedDate,
                     onMenu: { setSidebar(open: true) },
-                    onAdd: { showAddSheet = true }
+                    onAdd: { showAddSheet = true },
+                    onEdit: { eventID, day in editTarget = EditTarget(eventID: eventID, day: day) },
+                    onShowPayments: { showPayments = true }
                 )
 
                 // 왼쪽 가장자리 스와이프 영역
@@ -85,11 +95,20 @@ struct ContentView: View {
                     .environment(store)
             }
             .sheet(isPresented: $showAddSheet) {
-                AddEventSheet(initialDate: selectedDate, calendar: store.calendar) { savedDate in
+                EventEditorSheet(initialDate: selectedDate, calendar: store.calendar) { savedDate in
                     selectedDate = savedDate
                     month = savedDate
                 }
                 .environment(store)
+            }
+            .sheet(item: $editTarget) { target in
+                if let event = store.event(id: target.eventID) {
+                    EventEditorSheet(editing: event, on: target.day, calendar: store.calendar) { savedDate in
+                        selectedDate = savedDate
+                        month = savedDate
+                    }
+                    .environment(store)
+                }
             }
         }
     }
@@ -126,6 +145,10 @@ struct ContentView: View {
         case .sidebar: isSidebarOpen = true
         case .add: showAddSheet = true
         case .payments: showPayments = true
+        case .edit:
+            if let eventID = store.items(on: .now).compactMap(\.eventID).first {
+                editTarget = EditTarget(eventID: eventID, day: .now)
+            }
         case .calendar, nil: break
         }
     }

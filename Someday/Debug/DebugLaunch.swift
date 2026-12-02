@@ -9,9 +9,10 @@ import Foundation
 /// - `sidebar`: 사이드바 열림
 /// - `add`: 새 일정 시트
 /// - `payments`: 결제일 화면
+/// - `edit`: 오늘 첫 일정 수정 시트
 enum DebugLaunch {
     enum Screen: String, CaseIterable {
-        case calendar, sidebar, add, payments
+        case calendar, sidebar, add, payments, edit
     }
 
     static var screen: Screen? {

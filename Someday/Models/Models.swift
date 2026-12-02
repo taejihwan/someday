@@ -50,6 +50,13 @@ struct ScheduleEvent: Identifiable, Equatable {
     /// 여러 날 일정의 마지막 날. nil이면 하루 일정.
     /// 여러 날 일정은 반복하지 않는다 (endDay가 있으면 repeatRule은 무시).
     var endDay: Date? = nil
+    /// 매주 반복 중 빠진 날 ("이 일정만" 삭제/수정한 날, 그날 0시)
+    var skippedDays: Set<Date> = []
+
+    var isRepeating: Bool {
+        if case .weekly = repeatRule, endDay == nil { return true }
+        return false
+    }
 
     func isMultiDay(calendar: Calendar) -> Bool {
         guard let endDay else { return false }
@@ -68,7 +75,7 @@ struct ScheduleEvent: Identifiable, Equatable {
             return first == target
         case .weekly(let until):
             let last = calendar.startOfDay(for: until)
-            guard target >= first, target <= last else { return false }
+            guard target >= first, target <= last, !skippedDays.contains(target) else { return false }
             return calendar.daysBetween(first, target) % 7 == 0
         }
     }
@@ -81,9 +88,14 @@ struct ScheduleEvent: Identifiable, Equatable {
         return occurs(on: day, calendar: calendar)
     }
 
+    /// 같은 내용으로 새 id를 가진 일정 (반복 일정을 나눌 때)
+    func copyWithNewID() -> ScheduleEvent {
+        ScheduleEvent(title: title, start: start, category: category, repeatRule: repeatRule, endDay: endDay)
+    }
+
     func repeatText(calendar: Calendar) -> String? {
         guard !isMultiDay(calendar: calendar), case .weekly(let until) = repeatRule else { return nil }
-        let count = calendar.daysBetween(start, until) / 7 + 1
+        let count = calendar.daysBetween(start, until) / 7 + 1 - skippedDays.count
         return "매주 \(DateText.weekday.string(from: start)) · \(DateText.monthDay.string(from: until))까지 (\(count)회)"
     }
 
@@ -168,6 +180,14 @@ struct Reminder: Identifiable, Equatable {
     static let paymentHour = 9
 }
 
+// MARK: - 수정 범위
+
+/// 반복 일정을 고치거나 지울 때 어디까지 적용할지
+enum EditScope {
+    case thisOnly          // 이 날 하나만
+    case thisAndFollowing  // 이 날부터 뒤로 모두
+}
+
 // MARK: - 화면 표시용
 
 /// 캘린더/목록에 보여 줄 한 줄 (일정과 결제를 같은 모양으로)
@@ -180,6 +200,8 @@ struct DayItem: Identifiable {
     var spanText: String? = nil
     /// 여러 날 일정의 둘째 날 이후
     var isContinuation = false
+    /// 일정이면 원래 일정 id (결제는 nil)
+    var eventID: UUID? = nil
     let sortKey: Int
 
     var isMultiDay: Bool { spanText != nil }

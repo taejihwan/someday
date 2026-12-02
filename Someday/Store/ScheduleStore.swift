@@ -19,6 +19,79 @@ final class ScheduleStore {
         events.append(event)
     }
 
+    func event(id: UUID) -> ScheduleEvent? {
+        events.first { $0.id == id }
+    }
+
+    /// 일정 삭제. 반복 일정은 scope에 따라 이 날만 빼거나, 이 날부터 끝을 당긴다.
+    func delete(eventID: UUID, on day: Date, scope: EditScope) {
+        guard let index = events.firstIndex(where: { $0.id == eventID }) else { return }
+        let event = events[index]
+        let target = calendar.startOfDay(for: day)
+
+        guard event.isRepeating, case .weekly(let until) = event.repeatRule else {
+            events.remove(at: index)
+            return
+        }
+        switch scope {
+        case .thisOnly:
+            events[index].skippedDays.insert(target)
+        case .thisAndFollowing:
+            if target <= calendar.startOfDay(for: event.start) {
+                events.remove(at: index)
+            } else if let dayBefore = calendar.date(byAdding: .day, value: -1, to: target) {
+                events[index].repeatRule = .weekly(until: min(until, dayBefore))
+            }
+        }
+        removeIfEmpty(eventID: eventID)
+    }
+
+    /// 일정 수정. `edited`는 원래 일정을 복사해 고친 것 (같은 id).
+    /// - 반복 아닌 일정: 그대로 바꿈
+    /// - 이 일정만: 원래 반복에서 이 날을 빼고, 고친 내용을 하루 일정으로 추가
+    /// - 이후 모두: 원래 반복을 이 날 전에서 끝내고, 고친 내용을 새 일정으로 추가 (첫 회차면 통째로 바꿈)
+    func update(_ edited: ScheduleEvent, on day: Date, scope: EditScope) {
+        guard let index = events.firstIndex(where: { $0.id == edited.id }) else { return }
+        let original = events[index]
+        let target = calendar.startOfDay(for: day)
+
+        guard original.isRepeating else {
+            events[index] = edited
+            return
+        }
+        switch scope {
+        case .thisOnly:
+            events[index].skippedDays.insert(target)
+            var single = edited.copyWithNewID()
+            single.repeatRule = .once
+            events.append(single)
+        case .thisAndFollowing:
+            if target <= calendar.startOfDay(for: original.start) {
+                var replaced = edited
+                replaced.skippedDays = original.skippedDays
+                events[index] = replaced
+            } else {
+                delete(eventID: original.id, on: day, scope: .thisAndFollowing)
+                events.append(edited.copyWithNewID())
+            }
+        }
+        removeIfEmpty(eventID: edited.id)
+    }
+
+    /// 반복에서 모든 회차가 빠졌으면 일정 자체를 지운다
+    private func removeIfEmpty(eventID: UUID) {
+        guard let event = event(id: eventID), event.isRepeating, case .weekly(let until) = event.repeatRule else { return }
+        let first = calendar.startOfDay(for: event.start)
+        let last = calendar.startOfDay(for: until)
+        var day = first
+        while day <= last {
+            if event.occurs(on: day, calendar: calendar) { return }
+            guard let next = calendar.date(byAdding: .day, value: 7, to: day) else { break }
+            day = next
+        }
+        events.removeAll { $0.id == eventID }
+    }
+
     func isVisible(_ category: EventCategory) -> Bool {
         !hiddenCategories.contains(category)
     }
@@ -51,6 +124,7 @@ final class ScheduleStore {
                 repeatText: event.repeatText(calendar: calendar),
                 spanText: event.spanText(calendar: calendar),
                 isContinuation: isContinuation,
+                eventID: event.id,
                 // 이어지는 여러 날 일정은 맨 위에
                 sortKey: isContinuation ? -2 : (time.hour ?? 0) * 60 + (time.minute ?? 0)
             ))
