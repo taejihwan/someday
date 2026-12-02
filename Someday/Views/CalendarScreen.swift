@@ -44,15 +44,17 @@ struct CalendarScreen: View {
 
             HStack(spacing: 4) {
                 Button { changeMonth(-1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                    Image(systemName: "chevron.left").frame(width: 34, height: 44)
                 }
                 .accessibilityLabel("이전 달")
 
                 Text(DateText.month.string(from: month))
                     .font(.title3.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)   // 버튼이 늘어도 한 줄로
 
                 Button { changeMonth(1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                    Image(systemName: "chevron.right").frame(width: 34, height: 44)
                 }
                 .accessibilityLabel("다음 달")
             }
