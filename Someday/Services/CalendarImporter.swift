@@ -45,18 +45,18 @@ final class CalendarImporter {
         }
     }
 
-    static func externalID(for item: EKEvent) -> String {
+    nonisolated static func externalID(for item: EKEvent) -> String {
         let base = item.calendarItemExternalIdentifier ?? item.eventIdentifier ?? UUID().uuidString
         return "ek:\(base)@\(Int(item.startDate.timeIntervalSince1970))"
     }
 
     /// EKEvent → ScheduleEvent (테스트하기 쉽게 값만 받는 버전은 `convert(title:...)`)
-    static func convert(_ item: EKEvent, categoryID: String, externalID: String, calendar: Calendar) -> ScheduleEvent {
+    nonisolated static func convert(_ item: EKEvent, categoryID: String, externalID: String, calendar: Calendar) -> ScheduleEvent {
         convert(title: item.title ?? "", start: item.startDate, end: item.endDate, isAllDay: item.isAllDay,
                 categoryID: categoryID, externalID: externalID, calendar: calendar)
     }
 
-    static func convert(title: String, start: Date, end: Date, isAllDay: Bool,
+    nonisolated static func convert(title: String, start: Date, end: Date, isAllDay: Bool,
                         categoryID: String, externalID: String, calendar: Calendar) -> ScheduleEvent {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         let startTime = isAllDay ? calendar.startOfDay(for: start) : start
