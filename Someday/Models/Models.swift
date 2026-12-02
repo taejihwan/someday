@@ -46,7 +46,8 @@ enum RepeatRule: Equatable {
 }
 
 struct ScheduleEvent: Identifiable, Equatable {
-    let id = UUID()
+    /// 저장소에서 불러올 때 원래 id를 그대로 쓰기 위해 var (평소엔 바꾸지 않음)
+    var id = UUID()
     var title: String
     var start: Date
     var categoryID: String
@@ -114,7 +115,8 @@ struct ScheduleEvent: Identifiable, Equatable {
 // MARK: - 결제
 
 struct Payment: Identifiable, Equatable {
-    let id = UUID()
+    /// 저장소에서 불러올 때 원래 id를 그대로 쓰기 위해 var (평소엔 바꾸지 않음)
+    var id = UUID()
     var name: String
     var dayOfMonth: Int   // 매월 결제일
     var amount: Int

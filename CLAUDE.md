@@ -13,6 +13,8 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 결제 남은 기간은 `Payment.status(today:calendar:)` 한 곳에서 계산한다.
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
 - 공휴일은 `KoreanHolidays`에서만 계산한다. 음력 공휴일은 `lunarTable`(연도별 양력 날짜), 선거일 같은 그해만의 휴일은 `oneOff`에 추가한다. 대체공휴일은 규칙으로 자동 계산된다.
+- 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 저장할 필드를 추가·변경하면 V1을 고치지 말고 `SomedaySchemaV2`와 `SomedayMigrationPlan` 단계를 추가한다.
+- 앱을 처음 설치하면 기본 카테고리만 있고 일정·결제는 비어 있다. 예시 데이터는 Xcode 프리뷰(`ScheduleStore()`)와 스크린샷 모드(`-screen`)에서만 쓴다.
 - 프로젝트는 폴더 동기화(Xcode 16+)를 쓰므로 `Someday/` 안에 파일을 추가하면 `project.pbxproj`를 고칠 필요가 없다.
 
 ## 빌드

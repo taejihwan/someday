@@ -10,9 +10,11 @@ final class ScheduleStore {
     var hiddenCategoryIDs: Set<String> = []
     let calendar: Calendar
 
-    init(today: Date = .now, calendar: Calendar = .korean) {
+    /// - withSamples: 예시 일정·결제로 채움 (Xcode 프리뷰, 스크린샷용).
+    ///   앱은 false로 만든 뒤 `PersistenceController.load(into:)`로 저장된 데이터를 불러온다.
+    init(today: Date = .now, calendar: Calendar = .korean, withSamples: Bool = true) {
         self.calendar = calendar
-        loadSamples(today: today)
+        if withSamples { loadSamples(today: today) }
     }
 
     // MARK: - 변경
