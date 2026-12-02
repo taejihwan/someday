@@ -26,7 +26,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: 스크린샷 찍기
         run: scripts/screenshots.sh screenshots
