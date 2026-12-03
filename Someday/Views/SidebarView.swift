@@ -28,10 +28,11 @@ struct SidebarView: View {
             Button(action: onAdd) {
                 Label("새 일정 추가", systemImage: "plus")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onAction)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentBlue))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.action))
             }
+            .buttonStyle(.pressable)
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
         }
@@ -79,24 +80,24 @@ struct SidebarView: View {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color.accentBlue)
+                    .foregroundStyle(Color.brand)
                     .frame(width: 24)
                 Text(title).font(.system(size: 15))
                 Spacer()
                 if let badge {
                     Text(badge)
                         .font(.caption.bold())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.onBrandFill)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.accentBlue))
+                        .background(Capsule().fill(Color.brandFill))
                 }
             }
             .padding(.horizontal, 8)
             .frame(height: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 
     // MARK: - 이번 주 할 일 (D-day)
@@ -133,6 +134,7 @@ struct SidebarView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(todo.title) 완료")
+                    .sensoryFeedback(.success, trigger: todo.isDone)
 
                     Text(todo.title)
                         .font(.subheadline)
@@ -140,7 +142,7 @@ struct SidebarView: View {
                     Spacer(minLength: 4)
                     Text(TodoItem.dDayText(dDay))
                         .font(.footnote.bold())
-                        .foregroundStyle(dDay <= 0 ? Color.holidayText : dDay <= 2 ? Color.adaptive(light: 0xB35500, dark: 0xFFA05A) : .secondary)
+                        .foregroundStyle(dDay <= 0 ? Color.holidayText : dDay <= 2 ? Color.warningText : .secondary)
                 }
                 .padding(.horizontal, 8)
             }
@@ -176,7 +178,8 @@ struct SidebarView: View {
                 }
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
             }
         }
     }

@@ -95,7 +95,7 @@ struct LockScreen: View {
             Spacer()
             Image(systemName: "lock.fill")
                 .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(Color.accentBlue)
+                .foregroundStyle(Color.brand)
             Text("Someday가 잠겨 있어요")
                 .font(.title3.bold())
             Button {
@@ -103,10 +103,10 @@ struct LockScreen: View {
             } label: {
                 Label("\(lock.biometryName)로 열기", systemImage: lock.biometryName == "Face ID" ? "faceid" : "lock.open")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onBrandFill)
                     .padding(.horizontal, 24)
                     .frame(minHeight: 50)
-                    .background(Capsule().fill(Color.accentBlue))
+                    .background(Capsule().fill(Color.brandFill))
             }
             .disabled(lock.isAuthenticating)
             Spacer()

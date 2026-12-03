@@ -17,7 +17,7 @@ struct SearchView: View {
             searchField
             resultList(results)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.appBackground)
         .navigationTitle("검색")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -47,7 +47,8 @@ struct SearchView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 44)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
@@ -67,6 +68,7 @@ struct SearchView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .themedList()
         .scrollDismissesKeyboard(.immediately)
     }
 
@@ -80,7 +82,7 @@ struct SearchView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: icon(result.kind))
-                                .foregroundStyle(result.category?.color ?? Color.accentBlue)
+                                .foregroundStyle(result.category?.ink ?? Color.brand)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(result.title).foregroundStyle(.primary)

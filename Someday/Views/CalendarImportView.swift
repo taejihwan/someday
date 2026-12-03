@@ -53,7 +53,7 @@ struct CalendarImportView: View {
                                 Circle().fill(Color(cgColor: item.cgColor)).frame(width: 10, height: 10)
                                 Text(item.title)
                                 Spacer()
-                                if isOn { Image(systemName: "checkmark").foregroundStyle(Color.accentBlue) }
+                                if isOn { Image(systemName: "checkmark").foregroundStyle(Color.brand) }
                             }
                             .contentShape(Rectangle())
                         }
@@ -87,6 +87,7 @@ struct CalendarImportView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .themedList()
         .navigationTitle("캘린더 가져오기")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refresh)

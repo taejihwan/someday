@@ -76,6 +76,7 @@ struct SettingsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .themedList()
         .sheet(isPresented: $showCategories) {
             CategoryManagerView().environment(store)
         }

@@ -88,6 +88,19 @@ struct PaymentTests {
         #expect(status.isSoon, "3일 남음 → 임박 표시는 그대로")
     }
 
+    @Test("달력에서도 결제마다 고른 색, 안 골랐으면 결제 기본 색")
+    func calendarColor() {
+        let store = emptyStore()
+        store.addPayment(Payment(name: "기본", dayOfMonth: 5, amount: 1))
+        store.addPayment(Payment(name: "분홍", dayOfMonth: 5, amount: 1, colorHex: 0xD43F8D))
+        let items = store.items(on: date(2026, 12, 5))
+        let plain = items.first { $0.title.hasPrefix("기본") }
+        let pink = items.first { $0.title.hasPrefix("분홍") }
+        #expect(plain?.category.colorHex == EventCategory.payment.colorHex)
+        #expect(pink?.category.colorHex == 0xD43F8D)
+        #expect(pink?.category.isPayment == true, "숨기기·개수는 결제 카테고리로")
+    }
+
     @Test("결제 알림은 하루 전 오전 9시")
     func paymentReminderTime() {
         let store = emptyStore()

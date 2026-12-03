@@ -36,6 +36,9 @@ struct CalendarScreen: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, isDayOpen ? 0 : 8)
+        .background(Color.appBackground.ignoresSafeArea())
+        // 날짜를 고를 때 가벼운 진동
+        .sensoryFeedback(.selection, trigger: selectedDate)
     }
 
     /// 날짜를 누르면 아래에서 올라오는 그날 일정 (위로 스크롤, 아래로 끌거나 ⌄를 누르면 닫힘)
@@ -96,6 +99,7 @@ struct CalendarScreen: View {
 
                 Text(DateText.month.string(from: month))
                     .font(.title3.bold())
+                    .foregroundStyle(Color.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)   // 버튼이 늘어도 한 줄로
 
@@ -104,7 +108,7 @@ struct CalendarScreen: View {
                 }
                 .accessibilityLabel("다음 달")
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.brand)
 
             Spacer()
 
@@ -121,7 +125,7 @@ struct CalendarScreen: View {
             ForEach(weekdays.indices, id: \.self) { index in
                 Text(weekdays[index])
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(index == 0 ? Color.holidayText : index == 6 ? Color.accentBlue : Color.secondary)
+                    .foregroundStyle(index == 0 ? Color.holidayText : index == 6 ? Color.saturdayText : Color.inkMuted)
             }
         }
     }
@@ -173,7 +177,7 @@ struct CalendarScreen: View {
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(.secondary)
                     .frame(width: 32, height: 32)
-                    .background(Circle().fill(Color(.secondarySystemBackground)))
+                    .background(Circle().fill(Color.surfaceMuted))
             }
             .accessibilityLabel("달력 크게 보기")
         }
@@ -187,7 +191,8 @@ struct CalendarScreen: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 28)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
         } else {
             VStack(spacing: 8) {
                 if let selectedHoliday {
@@ -302,7 +307,7 @@ struct WeekRow: View {
                         isToday: calendar.isDateInToday(day),
                         holiday: KoreanHolidays.name(on: day, calendar: calendar),
                         // 여러 날 일정은 막대로 그리므로 점에서는 뺀다
-                        dotColors: singleDay.prefix(3).map(\.category.color),
+                        dotColors: singleDay.prefix(3).map(\.category.mark),
                         itemCount: dayItems.count,
                         barAreaHeight: barAreaHeight,
                         labels: expanded ? singleDay : [],
@@ -352,11 +357,11 @@ struct SpanBar: View {
             bottomTrailingRadius: span.continuesAfter ? 0 : radius,
             topTrailingRadius: span.continuesAfter ? 0 : radius
         )
-        .fill(span.category.color)
+        .fill(span.category.fill)
         .overlay(alignment: .leading) {
             Text(span.title)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(span.category.ink)
                 .lineLimit(1)
                 .padding(.horizontal, 4)
         }
@@ -386,7 +391,7 @@ struct DayCell: View {
         if isSelected { return .selectionText }
         if isToday { return .todayText }
         if column == 0 || holiday != nil { return .holidayText }
-        if column == 6 { return .accentBlue }
+        if column == 6 { return .saturdayText }
         return .primary
     }
 
@@ -398,13 +403,13 @@ struct DayCell: View {
             ForEach(shown) { item in
                 Text(item.title)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(item.category.ink)
                     .lineLimit(1)
                     .padding(.horizontal, 3)
                     .frame(maxWidth: .infinity, minHeight: 14, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(item.category.color.opacity(0.2)))
+                    .background(RoundedRectangle(cornerRadius: 3).fill(item.category.fill))
                     .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 1).fill(item.category.color).frame(width: 2)
+                        RoundedRectangle(cornerRadius: 1).fill(item.category.mark).frame(width: 2)
                     }
             }
             if overflow {
@@ -476,7 +481,7 @@ struct EventRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle().fill(item.category.color).frame(width: 10, height: 10)
+            Circle().fill(item.category.mark).frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
@@ -509,7 +514,8 @@ struct EventRow: View {
         }
         .padding(.vertical, 14)
         .padding(.horizontal, 16)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
     }
 }
 
@@ -537,7 +543,7 @@ struct SwipeToDeleteRow<Content: View>: View {
             .background(alignment: .leading) {
                 // 밀면 드러나는 빨간 삭제 영역 (줄과 같은 크기)
                 RoundedRectangle(cornerRadius: 14)
-                    .fill(Color(hex: 0xD2364B))
+                    .fill(Color.destructive)
                     .overlay(alignment: .leading) {
                         Button(action: onDelete) {
                             VStack(spacing: 2) {
@@ -602,13 +608,18 @@ struct SquareIconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(filled ? Color.white : Color.primary)
+                .foregroundStyle(filled ? Color.onAction : Color.ink)
                 .frame(width: 44, height: 44)
                 .background(
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(filled ? Color.accentBlue : Color(.secondarySystemBackground))
+                        .fill(filled ? Color.action : Color.surface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(filled ? Color.clear : Color.hairline)
                 )
         }
+        .buttonStyle(.pressable)
         .accessibilityLabel(label)
     }
 }

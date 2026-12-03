@@ -78,6 +78,7 @@ struct TodoListView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .listStyle(.insetGrouped)
+        .themedList()
         .navigationTitle("할 일")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { todo in
@@ -130,11 +131,12 @@ struct TodoRow: View {
             Button(action: onToggle) {
                 Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(todo.isDone ? Color.accentBlue : Color.secondary)
+                    .foregroundStyle(todo.isDone ? Color.brand : Color.secondary)
                     .frame(width: 32, height: 32)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(todo.isDone ? "완료 취소" : "완료")
+            .sensoryFeedback(.success, trigger: todo.isDone)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(todo.title)
@@ -185,6 +187,7 @@ struct TodoEditorSheet: View {
                     }
                 }
             }
+            .themedList()
             .navigationTitle("할 일 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

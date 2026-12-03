@@ -9,7 +9,7 @@ struct CategoryChip: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(category.color).frame(width: 7, height: 7)
+            Circle().fill(category.mark).frame(width: 7, height: 7)
             Text(category.name).font(.footnote.weight(.medium)).lineLimit(1)
         }
         .foregroundStyle(isOn ? Color.selectionText : Color.primary)
@@ -17,7 +17,7 @@ struct CategoryChip: View {
         .frame(minWidth: 56, minHeight: 44)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(isOn ? Color.selectionFill : Color(.secondarySystemBackground))
+                .fill(isOn ? Color.selectionFill : Color.surfaceMuted)
         )
     }
 }
@@ -64,6 +64,7 @@ struct CategoryManagerView: View {
                     Text("결제는 결제일 화면의 관리 탭에서 관리해요.")
                 }
             }
+            .themedList()
             .navigationTitle("카테고리")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -101,7 +102,8 @@ struct CategoryManagerView: View {
     private func row(_ category: EventCategory, count: Int) -> some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 6)
-                .fill(category.color)
+                .fill(category.fill)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(category.mark, lineWidth: 1.5))
                 .frame(width: 20, height: 20)
             Text(category.name)
             Spacer()
@@ -113,7 +115,7 @@ struct CategoryManagerView: View {
                 withAnimation { store.toggle(category.id) }
             } label: {
                 Image(systemName: isVisible ? "eye" : "eye.slash")
-                    .foregroundStyle(isVisible ? Color.accentBlue : Color.secondary)
+                    .foregroundStyle(isVisible ? Color.brand : Color.secondary)
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.borderless)
@@ -174,7 +176,7 @@ struct CategoryEditorSheet: View {
                 } header: {
                     Text("이름")
                 } footer: {
-                    if isDuplicate { Text("이미 있는 이름이에요.").foregroundStyle(Color(hex: 0xD2364B)) }
+                    if isDuplicate { Text("이미 있는 이름이에요.").foregroundStyle(Color.destructive) }
                 }
 
                 Section("색") {
@@ -185,13 +187,14 @@ struct CategoryEditorSheet: View {
                                 colorHex = hex
                             } label: {
                                 Circle()
-                                    .fill(Color(hex: hex))
+                                    .fill(Color.pastelFill(hex))
+                                    .overlay(Circle().strokeBorder(Color.pastelMark(hex), lineWidth: isOn ? 3 : 1.5))
                                     .frame(width: 36, height: 36)
                                     .overlay {
                                         if isOn {
                                             Image(systemName: "checkmark")
                                                 .font(.system(size: 14, weight: .heavy))
-                                                .foregroundStyle(.white)
+                                                .foregroundStyle(Color.pastelInk(hex))
                                         }
                                     }
                                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -209,10 +212,10 @@ struct CategoryEditorSheet: View {
                         // 달력 막대처럼
                         Text(trimmedName.isEmpty ? "카테고리" : trimmedName)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color.pastelInk(colorHex))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: colorHex)))
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.pastelFill(colorHex)))
                         CategoryChip(
                             category: EventCategory(name: trimmedName.isEmpty ? "카테고리" : trimmedName, colorHex: colorHex),
                             isOn: false
@@ -221,6 +224,7 @@ struct CategoryEditorSheet: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .themedList()
             .navigationTitle(editing == nil ? "새 카테고리" : "카테고리 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
