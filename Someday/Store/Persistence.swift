@@ -285,22 +285,133 @@ enum SomedaySchemaV3: VersionedSchema {
     }
 }
 
+/// V4: 일정 알람 (V3에서 필드 추가만 → 자동 마이그레이션)
+enum SomedaySchemaV4: VersionedSchema {
+    static var versionIdentifier = Schema.Version(4, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [EventRecord.self, PaymentRecord.self, CategoryRecord.self, SettingsRecord.self, TodoRecord.self]
+    }
+
+    @Model
+    final class EventRecord {
+        @Attribute(.unique) var id: UUID
+        var title: String
+        var start: Date
+        var categoryID: String
+        var repeatUntil: Date?
+        var endDay: Date?
+        var skippedDays: [Date]
+        /// iPhone 기본 캘린더에서 가져온 일정의 식별자
+        var externalID: String?
+        /// 알람: 시작 몇 분 전 (nil이면 알람 없음)
+        var alarmMinutes: Int?
+        /// 알람 소리 id
+        var alarmSound: String?
+
+        init(id: UUID, title: String, start: Date, categoryID: String,
+             repeatUntil: Date?, endDay: Date?, skippedDays: [Date], externalID: String?,
+             alarmMinutes: Int?, alarmSound: String?) {
+            self.id = id
+            self.title = title
+            self.start = start
+            self.categoryID = categoryID
+            self.repeatUntil = repeatUntil
+            self.endDay = endDay
+            self.skippedDays = skippedDays
+            self.externalID = externalID
+            self.alarmMinutes = alarmMinutes
+            self.alarmSound = alarmSound
+        }
+    }
+
+    @Model
+    final class PaymentRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var dayOfMonth: Int
+        var amount: Int
+        /// 0이면 매월, 1~12면 매년 그 달
+        var yearlyMonth: Int = 0
+        var memo: String = ""
+        var paidDueDates: [Date] = []
+        /// 그래프 색 (nil이면 기본)
+        var colorHex: Int?
+
+        init(id: UUID, name: String, dayOfMonth: Int, amount: Int, yearlyMonth: Int, memo: String,
+             paidDueDates: [Date], colorHex: Int?) {
+            self.id = id
+            self.name = name
+            self.dayOfMonth = dayOfMonth
+            self.amount = amount
+            self.yearlyMonth = yearlyMonth
+            self.memo = memo
+            self.paidDueDates = paidDueDates
+            self.colorHex = colorHex
+        }
+    }
+
+    @Model
+    final class CategoryRecord {
+        @Attribute(.unique) var id: String
+        var name: String
+        var colorHex: Int
+        var order: Int
+
+        init(id: String, name: String, colorHex: Int, order: Int) {
+            self.id = id
+            self.name = name
+            self.colorHex = colorHex
+            self.order = order
+        }
+    }
+
+    @Model
+    final class SettingsRecord {
+        var hiddenCategoryIDs: [String]
+
+        init(hiddenCategoryIDs: [String]) {
+            self.hiddenCategoryIDs = hiddenCategoryIDs
+        }
+    }
+
+    @Model
+    final class TodoRecord {
+        @Attribute(.unique) var id: UUID
+        var title: String
+        var dueDate: Date?
+        var isDone: Bool
+        var doneAt: Date?
+        var createdAt: Date
+
+        init(id: UUID, title: String, dueDate: Date?, isDone: Bool, doneAt: Date?, createdAt: Date) {
+            self.id = id
+            self.title = title
+            self.dueDate = dueDate
+            self.isDone = isDone
+            self.doneAt = doneAt
+            self.createdAt = createdAt
+        }
+    }
+}
+
 enum SomedayMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SomedaySchemaV1.self, SomedaySchemaV2.self, SomedaySchemaV3.self] }
+    static var schemas: [any VersionedSchema.Type] { [SomedaySchemaV1.self, SomedaySchemaV2.self, SomedaySchemaV3.self, SomedaySchemaV4.self] }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: SomedaySchemaV1.self, toVersion: SomedaySchemaV2.self),
             .lightweight(fromVersion: SomedaySchemaV2.self, toVersion: SomedaySchemaV3.self),
+            .lightweight(fromVersion: SomedaySchemaV3.self, toVersion: SomedaySchemaV4.self),
         ]
     }
 }
 
 // 앱 코드는 항상 최신 스키마를 쓴다
-typealias EventRecord = SomedaySchemaV3.EventRecord
-typealias PaymentRecord = SomedaySchemaV3.PaymentRecord
-typealias CategoryRecord = SomedaySchemaV3.CategoryRecord
-typealias SettingsRecord = SomedaySchemaV3.SettingsRecord
-typealias TodoRecord = SomedaySchemaV3.TodoRecord
+typealias EventRecord = SomedaySchemaV4.EventRecord
+typealias PaymentRecord = SomedaySchemaV4.PaymentRecord
+typealias CategoryRecord = SomedaySchemaV4.CategoryRecord
+typealias SettingsRecord = SomedaySchemaV4.SettingsRecord
+typealias TodoRecord = SomedaySchemaV4.TodoRecord
 
 // MARK: - 불러오기 / 저장
 
@@ -317,7 +428,7 @@ final class PersistenceController {
 
     /// - url: 저장 파일 위치 (테스트용, 기본은 앱의 Application Support/default.store)
     init(inMemory: Bool = false, url: URL? = nil) {
-        let schema = Schema(versionedSchema: SomedaySchemaV3.self)
+        let schema = Schema(versionedSchema: SomedaySchemaV4.self)
         func make(_ memory: Bool) throws -> ModelContainer {
             try ModelContainer(
                 for: schema,
@@ -361,7 +472,8 @@ final class PersistenceController {
                 repeatRule: record.repeatUntil.map { .weekly(until: $0) } ?? .once,
                 endDay: record.endDay,
                 skippedDays: Set(record.skippedDays),
-                externalID: record.externalID
+                externalID: record.externalID,
+                alarm: record.alarmMinutes.map { EventAlarm(minutesBefore: $0, soundID: record.alarmSound ?? AlarmSoundLibrary.defaultID) }
             )
         }
         store.payments = ((try? context.fetch(FetchDescriptor<PaymentRecord>())) ?? []).map { record in
@@ -414,10 +526,13 @@ final class PersistenceController {
                 if record.endDay != event.endDay { record.endDay = event.endDay }
                 if record.skippedDays != skipped { record.skippedDays = skipped }
                 if record.externalID != event.externalID { record.externalID = event.externalID }
+                if record.alarmMinutes != event.alarm?.minutesBefore { record.alarmMinutes = event.alarm?.minutesBefore }
+                if record.alarmSound != event.alarm?.soundID { record.alarmSound = event.alarm?.soundID }
             } else {
                 context.insert(EventRecord(
                     id: event.id, title: event.title, start: event.start, categoryID: event.categoryID,
-                    repeatUntil: repeatUntil, endDay: event.endDay, skippedDays: skipped, externalID: event.externalID
+                    repeatUntil: repeatUntil, endDay: event.endDay, skippedDays: skipped, externalID: event.externalID,
+                    alarmMinutes: event.alarm?.minutesBefore, alarmSound: event.alarm?.soundID
                 ))
             }
         }

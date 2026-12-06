@@ -17,12 +17,15 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 키보드는 `KeyboardDismiss`(창 전체 탭)로 입력칸 밖을 누르면 내려간다. 새 입력 화면의 목록·폼에는 `.scrollDismissesKeyboard(.interactively)`를 붙인다.
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
 - 공휴일은 `KoreanHolidays`에서만 계산한다. 음력 공휴일은 `lunarTable`(연도별 양력 날짜), 선거일 같은 그해만의 휴일은 `oneOff`에 추가한다. 대체공휴일은 규칙으로 자동 계산된다.
-- 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 지금은 V3. 저장할 필드를 추가·변경하면 이전 버전(V1~V3)은 고치지 말고 `SomedaySchemaV4`와 `SomedayMigrationPlan` 단계를 추가하고, `DataTests`에 마이그레이션 테스트를 추가한다.
+- 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 지금은 V4. 저장할 필드를 추가·변경하면 이전 버전(V1~V4)은 고치지 말고 `SomedaySchemaV5`와 `SomedayMigrationPlan` 단계를 추가하고, `DataTests`에 마이그레이션 테스트를 추가한다.
 - 앱을 처음 설치하면 기본 카테고리만 있고 일정·결제는 비어 있다. 예시 데이터는 Xcode 프리뷰(`ScheduleStore()`)와 스크린샷 모드(`-screen`)에서만 쓴다.
 - 백업 파일 형식은 `BackupFile`(Backup.swift)에만 정의한다. 앱 모델과 따로이므로, 필드를 추가하면 옵셔널로 추가하고(예전 백업에는 없음) `apply(to:)`에서 기본값을 채운다.
+- 일정 알람: `ScheduleEvent.alarm`(`EventAlarm`: 몇 분 전 + 소리 id). 울릴 시각은 `ScheduleStore.alarms(from:)`에서만 계산한다(반복은 회차마다, 여러 날은 첫날만). iOS 26 이상이면 AlarmKit(`Services/SystemAlarms.swift`, `#if canImport(AlarmKit)` + `#available`)으로 무음에서도 울리는 알람, 아니면 `ReminderScheduler`가 고른 소리의 알림으로 대신한다. 알람 권한 문구는 `Config/Someday-Info.plist`.
+- 알람 소리: 기본 소리는 `Someday/Sounds/*.wav`(`scripts/make-alarm-sounds.py`로 합성), 내 소리는 `AlarmSoundLibrary.importSound`가 `Library/Sounds/custom-<uuid>.caf`로 변환(앞 29초). 아이폰은 이 두 곳의 소리만, 30초까지만 울린다. 내 소리 파일은 백업에 들어가지 않는다.
 - Face ID 잠금(`AppLock`)과 기본 캘린더 가져오기(`CalendarImporter`)는 `Services/`에 있다. 권한 설명 문구는 `project.pbxproj`의 `INFOPLIST_KEY_NS...UsageDescription`.
 - 계산 로직(반복, 공휴일, 결제, 백업, 저장)을 바꾸면 `SomedayTests/`에 테스트를 추가한다. 테스트는 `seoul` 달력과 `date(…)` 도우미로 날짜를 만든다 (기기 시간대와 무관하게).
 - 프로젝트는 폴더 동기화(Xcode 16+)를 쓰므로 `Someday/`, `SomedayTests/` 안에 파일을 추가하면 `project.pbxproj`를 고칠 필요가 없다.
+- CI는 `scripts/select-xcode.sh`로 러너에 있는 가장 새 Xcode 26을 고른다 (AlarmKit에 필요). 없으면 기본 Xcode로 빌드되고 알람은 알림 소리로만 동작한다.
 - 빌드 번호는 IPA 워크플로가 `scripts/set-build-number.sh`로 실행 번호를 넣는다 (저장소의 값은 1로 둔다). 버전(`MARKETING_VERSION`)은 직접 올린다.
 
 ## 빌드

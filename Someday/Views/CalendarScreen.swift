@@ -503,6 +503,12 @@ struct EventRow: View {
 
             Spacer(minLength: 8)
 
+            if item.hasAlarm {
+                Image(systemName: "alarm")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.brand)
+                    .accessibilityLabel("알람")
+            }
             Text(item.trailing)
                 .font(.footnote.weight(.medium))
 

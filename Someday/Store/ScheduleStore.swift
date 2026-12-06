@@ -323,6 +323,7 @@ final class ScheduleStore {
                 spanText: event.spanText(calendar: calendar),
                 isContinuation: isContinuation,
                 eventID: event.id,
+                hasAlarm: event.alarm != nil && !isContinuation,
                 // 이어지는 여러 날 일정은 맨 위에
                 sortKey: isContinuation ? -2 : (time.hour ?? 0) * 60 + (time.minute ?? 0)
             ))
@@ -410,6 +411,37 @@ final class ScheduleStore {
             .sorted { $0.status.daysLeft < $1.status.daysLeft }
     }
 
+    /// 지금부터 며칠 안에 울릴 일정 알람 (울릴 시각 순)
+    /// - 알람을 켠 일정만, 시작 시각에서 `minutesBefore`만큼 앞
+    /// - 반복 일정은 회차마다, 여러 날 일정은 첫날만 (빠진 날은 제외)
+    func alarms(from now: Date, days: Int = 30) -> [ScheduledAlarm] {
+        let start = calendar.startOfDay(for: now)
+        var result: [ScheduledAlarm] = []
+        // 하루 전 알람이 오늘 울리는 내일 일정까지 보려고 하루 더
+        for offset in 0...(days + 1) {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            for event in events where event.alarm != nil && event.starts(on: day, calendar: calendar) {
+                guard let alarm = event.alarm else { continue }
+                let time = calendar.dateComponents([.hour, .minute], from: event.start)
+                guard let occurrence = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day),
+                      let fire = calendar.date(byAdding: .minute, value: -alarm.minutesBefore, to: occurrence),
+                      fire > now
+                else { continue }
+                let body = alarm.minutesBefore == 0
+                    ? "지금 시작해요 · \(DateText.time.string(from: occurrence))"
+                    : "\(alarm.offsetText) · \(DateText.short.string(from: occurrence)) \(DateText.time.string(from: occurrence))에 시작해요"
+                result.append(ScheduledAlarm(
+                    id: "alarm-\(event.id)-\(Int(day.timeIntervalSince1970))",
+                    title: event.title,
+                    body: body,
+                    fireDate: fire,
+                    soundID: alarm.soundID
+                ))
+            }
+        }
+        return result.sorted { $0.fireDate < $1.fireDate }
+    }
+
     /// 지금부터 며칠 안에 울릴 미리 알림 (울릴 시각 순)
     /// - 일정: 시작 1시간 전
     /// - 결제: 결제일 하루 전 오전 9시
@@ -489,7 +521,8 @@ final class ScheduleStore {
 
         events = [
             ScheduleEvent(title: "전공 수업", start: day(0, 10), categoryID: "lecture",
-                          repeatRule: .weekly(until: day(21, 0))),
+                          repeatRule: .weekly(until: day(21, 0)),
+                          alarm: EventAlarm(minutesBefore: 10, soundID: AlarmSoundLibrary.defaultID)),
             ScheduleEvent(title: "일정 앱 화면 기획", start: day(0, 14), categoryID: "personal"),
             ScheduleEvent(title: "동아리 MT", start: day(1, 14), categoryID: "meeting", endDay: day(2, 0)),
             ScheduleEvent(title: "친구들과 저녁 약속", start: day(2, 19), categoryID: "meeting"),

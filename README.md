@@ -30,6 +30,11 @@
   - **앱 정보**: 버전과 빌드 번호
 - **저장**: 일정, 결제, 카테고리, 숨긴 카테고리를 SwiftData로 기기에 저장 (바뀔 때마다 바로 저장, 앱을 꺼도 유지)
   - 처음 설치하면 기본 카테고리 5개만 있고 일정·결제는 비어 있음
+- **알람**: 일정마다 정시 / 5·10·30분 전 / 1시간 전 / 하루 전에 울리기, 소리 고르기
+  - iOS 26 이상: 시계 앱 알람처럼 무음 모드에서도 울리고 "끄기" 화면이 뜸 (AlarmKit, 처음 한 번 허용)
+  - 그보다 낮으면 고른 소리의 알림으로 울림 (무음 모드에서는 진동만)
+  - 소리: 기본 소리 4개(차임·마림바·디지털·새벽), 아이폰 기본음, 파일 앱에서 가져온 내 음악(앞 29초) — 미리 듣기 가능
+  - 반복 일정은 회차마다, 여러 날 일정은 첫날에만. 알람이 있는 일정은 목록에 ⏰ 표시
 - **미리 알림**: 일정은 시작 1시간 전, 결제는 결제일 하루 전 오전 9시에 알림
   - 처음 실행할 때 알림 권한을 물어봄
   - iOS 제한(앱당 대기 알림 64개) 때문에 앞으로 30일 중 가까운 60개만 예약하고, 앱을 열 때마다 다시 채움
@@ -57,7 +62,7 @@ GitHub Actions가 만든 서명 없는 `Someday.ipa`를 Windows PC의 AltStore�
 ## 화면 보면서 작업하기
 - **Xcode 프리뷰**: 각 화면 파일 아래 `#Preview` (캘린더, 다크 모드, 사이드바, 새 일정, 일정 수정, 결제일). 파일을 열고 ⌥⌘↩로 캔버스 열기
 - **특정 화면으로 바로 실행** (Debug 빌드만): Xcode에서 Product → Scheme → Edit Scheme → Run → Arguments에 `-screen sidebar` 추가
-  - `calendar` · `day` · `sidebar` · `add` · `edit` · `payments` · `paymentsManage` · `categories` · `holiday` · `todos` · `search` · `settings`
+  - `calendar` · `day` · `sidebar` · `add` · `edit` · `payments` · `paymentsManage` · `categories` · `holiday` · `todos` · `search` · `settings` · `sounds`
   - 이 옵션으로 켜면 알림 권한 창은 뜨지 않고, 저장된 데이터 대신 예시 데이터로 보여 줌 (`-persist YES`를 같이 주면 실제 저장 데이터)
 - **스크린샷 한 번에 찍기** (Mac): `scripts/screenshots.sh` → `screenshots/` 폴더에 화면마다 라이트/다크 2장씩
 
@@ -88,12 +93,14 @@ Someday/
 │   └── Helpers.swift          달력 계산, 날짜 포맷, 색상
 ├── Store/
 │   ├── ScheduleStore.swift    데이터 보관 + 조회 (@Observable), 미리 알림 계산
-│   ├── Persistence.swift      SwiftData 저장 (스키마 V1 → V2 → V3 마이그레이션, 불러오기/저장)
+│   ├── Persistence.swift      SwiftData 저장 (스키마 V1 → V4 마이그레이션, 불러오기/저장)
 │   ├── Backup.swift           백업 JSON 형식 (내보내기·가져오기)
 │   └── ReminderScheduler.swift  미리 알림을 iOS 로컬 알림으로 예약
 ├── Services/
 │   ├── AppLock.swift          Face ID 잠금, 잠금 화면
 │   ├── KeyboardDismiss.swift  입력칸 밖을 누르면 키보드 내리기
+│   ├── AlarmSounds.swift      알람 소리 목록, 내 소리 가져오기(변환), 미리 듣기
+│   ├── SystemAlarms.swift     iOS 26 AlarmKit 알람 (없으면 알림으로 대신)
 │   └── CalendarImporter.swift iPhone 캘린더(EventKit)에서 가져오기
 ├── Debug/
 │   └── DebugLaunch.swift      -screen 실행 옵션 (Debug 빌드 전용)

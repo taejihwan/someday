@@ -15,9 +15,10 @@ import Foundation
 /// - `categories`: 카테고리 관리
 /// - `holiday`: 공휴일이 있는 달 (다음 공휴일로 이동해 선택)
 /// - `day`: 날짜를 눌러 그날 일정이 열린 달력 / `todos`: 할 일 / `search`: 검색 / `settings`: 설정
+/// - `sounds`: 알람 소리 고르기
 enum DebugLaunch {
     enum Screen: String, CaseIterable {
-        case calendar, day, sidebar, add, payments, edit, paymentsManage, categories, holiday, todos, search, settings
+        case calendar, day, sidebar, add, payments, edit, paymentsManage, categories, holiday, todos, search, settings, sounds
     }
 
     static var screen: Screen? {

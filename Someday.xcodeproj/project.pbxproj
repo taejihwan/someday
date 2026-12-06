@@ -261,6 +261,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Someday-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Someday;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "iPhone 캘린더의 일정을 Someday로 가져오려면 캘린더를 읽어야 해요.";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "iPhone 캘린더의 일정을 Someday로 가져오려면 캘린더를 읽어야 해요.";
@@ -291,6 +292,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Someday-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Someday;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "iPhone 캘린더의 일정을 Someday로 가져오려면 캘린더를 읽어야 해요.";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "iPhone 캘린더의 일정을 Someday로 가져오려면 캘린더를 읽어야 해요.";

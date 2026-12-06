@@ -16,6 +16,9 @@ struct ContentView: View {
     @State private var path: [Route] = []
     @State private var editTarget: EditTarget?
     @State private var showCategories = false
+    /// 스크린샷용: 알람 소리 고르기 화면
+    @State private var showSounds = false
+    @State private var debugSoundID = AlarmSoundLibrary.defaultID
 
     /// 캘린더에서 들어가는 화면들
     enum Route: Hashable {
@@ -120,6 +123,9 @@ struct ContentView: View {
                 }
                 .environment(store)
             }
+            .sheet(isPresented: $showSounds) {
+                NavigationStack { AlarmSoundPicker(selection: $debugSoundID) }
+            }
             .sheet(isPresented: $showCategories) {
                 CategoryManagerView()
                     .environment(store)
@@ -173,6 +179,7 @@ struct ContentView: View {
         case .search: path = [.search]
         case .settings: path = [.settings]
         case .categories: showCategories = true
+        case .sounds: showSounds = true
         case .holiday:
             // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음)
             let calendar = store.calendar

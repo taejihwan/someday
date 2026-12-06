@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 자동 생성 Info.plist(GENERATE_INFOPLIST_FILE)에 더해지는 항목.
+     Someday/ 폴더 밖에 둬야 리소스로 복사되지 않는다. -->
+<plist version="1.0">
+<dict>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>일정 알람을 시계 앱 알람처럼 무음 모드에서도 울리려면 알람 권한이 필요해요.</string>
+</dict>
+</plist>
