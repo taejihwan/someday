@@ -36,4 +36,4 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - `xcodebuild -project Someday.xcodeproj -scheme Someday -destination 'platform=iOS Simulator,name=iPhone 16' build`
 
 ## 다음 작업 후보
-README.md의 "할 일" 참고.
+README.md의 "앞으로 하고 싶은 것" 참고.
