@@ -5,7 +5,7 @@ set -euo pipefail
 
 OUT="${1:-screenshots}"
 BUNDLE_ID="com.taejihwan.someday"
-SCREENS=(calendar day sidebar add edit payments paymentsManage categories holiday todos search settings)
+SCREENS=(calendar day sidebar add edit payments paymentsManage categories holiday todos search settings sounds)
 DEVICE_NAME="Someday Screenshots"
 
 mkdir -p "$OUT"

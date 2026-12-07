@@ -33,6 +33,10 @@ struct BackupFile: Codable, Equatable {
         var endDay: Date?
         var skippedDays: [Date]?
         var externalID: String?
+        /// 알람: 시작 몇 분 전 (없으면 알람 없음)
+        var alarmMinutes: Int?
+        /// 알람 소리 id (내 소리 파일은 백업에 들어가지 않아서, 다른 기기에서는 기본 소리로)
+        var alarmSound: String?
     }
 
     struct Payment: Codable, Equatable {
@@ -82,7 +86,8 @@ struct BackupFile: Codable, Equatable {
             return Event(id: event.id, title: event.title, start: event.start, categoryID: event.categoryID,
                          repeatUntil: repeatUntil, endDay: event.endDay,
                          skippedDays: event.skippedDays.isEmpty ? nil : event.skippedDays.sorted(),
-                         externalID: event.externalID)
+                         externalID: event.externalID,
+                         alarmMinutes: event.alarm?.minutesBefore, alarmSound: event.alarm?.soundID)
         }
         payments = store.payments.map { payment in
             var yearlyMonth: Int?
@@ -127,7 +132,10 @@ struct BackupFile: Codable, Equatable {
                     repeatRule: event.repeatUntil.map { .weekly(until: $0) } ?? .once,
                     endDay: event.endDay,
                     skippedDays: Set(event.skippedDays ?? []),
-                    externalID: event.externalID
+                    externalID: event.externalID,
+                    alarm: event.alarmMinutes.map {
+                        EventAlarm(minutesBefore: max(0, $0), soundID: event.alarmSound ?? AlarmSoundLibrary.defaultID)
+                    }
                 )
             },
             payments: payments.map { payment in

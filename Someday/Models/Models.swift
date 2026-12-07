@@ -66,6 +66,8 @@ struct ScheduleEvent: Identifiable, Equatable {
     var skippedDays: Set<Date> = []
     /// iPhone 기본 캘린더에서 가져온 일정이면 그 일정의 식별자 (다시 가져올 때 중복 방지)
     var externalID: String? = nil
+    /// 알람 (nil이면 없음). 여러 날 일정은 첫날만, 반복 일정은 회차마다 울린다.
+    var alarm: EventAlarm? = nil
 
     var isRepeating: Bool {
         if case .weekly = repeatRule, endDay == nil { return true }
@@ -104,7 +106,7 @@ struct ScheduleEvent: Identifiable, Equatable {
 
     /// 같은 내용으로 새 id를 가진 일정 (반복 일정을 나눌 때)
     func copyWithNewID() -> ScheduleEvent {
-        ScheduleEvent(title: title, start: start, categoryID: categoryID, repeatRule: repeatRule, endDay: endDay)
+        ScheduleEvent(title: title, start: start, categoryID: categoryID, repeatRule: repeatRule, endDay: endDay, alarm: alarm)
     }
 
     func repeatText(calendar: Calendar) -> String? {
@@ -119,6 +121,38 @@ struct ScheduleEvent: Identifiable, Equatable {
         let days = calendar.daysBetween(start, endDay) + 1
         return "\(DateText.monthDay.string(from: start)) ~ \(DateText.monthDay.string(from: endDay)) (\(days)일)"
     }
+}
+
+// MARK: - 알람
+
+/// 일정 알람: 시작 몇 분 전에 어떤 소리로 울릴지
+struct EventAlarm: Equatable {
+    /// 시작 몇 분 전 (0이면 정시)
+    var minutesBefore: Int
+    /// 소리 id (`AlarmSound.id`: "builtin:alarm-chime", "custom:<uuid>", "system")
+    var soundID: String
+
+    static let offsetChoices = [0, 5, 10, 30, 60, 1440]
+
+    static func offsetText(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: "정시"
+        case 1440: "하루 전"
+        case let m where m >= 60 && m % 60 == 0: "\(m / 60)시간 전"
+        default: "\(minutes)분 전"
+        }
+    }
+
+    var offsetText: String { Self.offsetText(minutesBefore) }
+}
+
+/// 기기에 예약할 알람 한 건 (일정 회차 하나)
+struct ScheduledAlarm: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let body: String
+    let fireDate: Date
+    let soundID: String
 }
 
 // MARK: - 결제
@@ -308,6 +342,8 @@ struct DayItem: Identifiable {
     var isContinuation = false
     /// 일정이면 원래 일정 id (결제는 nil)
     var eventID: UUID? = nil
+    /// 이날 알람이 울리는 일정인지 (여러 날 일정은 첫날만)
+    var hasAlarm = false
     let sortKey: Int
 
     var isMultiDay: Bool { spanText != nil }

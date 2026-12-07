@@ -11,6 +11,7 @@ struct DataTests {
         store.addCategory(EventCategory(id: "gym", name: "운동", colorHex: 0x5B9A1E))
         var lecture = weeklyLecture()
         lecture.skippedDays = [date(2026, 12, 9)]
+        lecture.alarm = EventAlarm(minutesBefore: 10, soundID: "builtin:alarm-sunrise")
         store.add(lecture)
         store.add(ScheduleEvent(title: "여행", start: date(2026, 12, 19, 8), categoryID: "personal",
                                 endDay: date(2026, 12, 22), externalID: "ek:abc@1"))
@@ -148,6 +149,44 @@ struct DataTests {
         #expect(payment?.paidDueDates == [date(2027, 3, 5)])
         #expect(payment?.colorHex == nil)
         #expect(store.todos.map(\.id) == [todoID])
+    }
+
+    @Test("V3로 저장된 일정을 V4 앱이 열면 알람은 없음으로")
+    @MainActor
+    func migrationFromV3() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("someday-migration-v3-\(UUID().uuidString).store")
+        let eventID = UUID()
+        do {
+            let schema = Schema(versionedSchema: SomedaySchemaV3.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            context.insert(SomedaySchemaV3.CategoryRecord(id: "lecture", name: "수업", colorHex: 0x2F6BFF, order: 0))
+            context.insert(SomedaySchemaV3.EventRecord(id: eventID, title: "옛 일정", start: date(2026, 12, 2, 10),
+                                                       categoryID: "lecture", repeatUntil: date(2026, 12, 23), endDay: nil,
+                                                       skippedDays: [], externalID: nil))
+            try context.save()
+        }
+        let persistence = PersistenceController(url: url)
+        #expect(!persistence.isInMemory)
+        let store = emptyStore()
+        persistence.load(into: store)
+        let event = store.event(id: eventID)
+        #expect(event?.title == "옛 일정")
+        #expect(event?.repeatRule == .weekly(until: date(2026, 12, 23)))
+        #expect(event?.alarm == nil)
+    }
+
+    @Test("백업의 내 소리 id는 그대로 두고, 그 기기에 없으면 울릴 때 기본 소리")
+    func backupAlarmSound() throws {
+        let store = emptyStore()
+        var event = weeklyLecture()
+        event.alarm = EventAlarm(minutesBefore: 5, soundID: "custom:다른-기기")
+        store.add(event)
+        let restored = emptyStore()
+        try BackupFile.decode(try BackupFile(store: store).encoded()).apply(to: restored)
+        #expect(restored.events.first?.alarm == event.alarm)
+        #expect(AlarmSoundLibrary.sound(id: "custom:다른-기기").id == AlarmSoundLibrary.defaultID)
     }
 
     @Test("기본 캘린더 일정 변환: 하루 종일 여러 날, 자정에 끝나는 일정")

@@ -10,6 +10,7 @@ on:
       - "Someday.xcodeproj/**"
       - "scripts/screenshots.sh"
       - "scripts/publish-screenshots.sh"
+      - "scripts/select-xcode.sh"
       - ".github/workflows/screenshots.yml"
   workflow_dispatch:
 
@@ -27,6 +28,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Xcode 고르기 (있으면 Xcode 26 — 알람(AlarmKit)에 필요)
+        run: scripts/select-xcode.sh --simulator
 
       - name: 스크린샷 찍기
         run: scripts/screenshots.sh screenshots

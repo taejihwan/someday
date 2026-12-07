@@ -13,67 +13,88 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var showCategories = false
 
+    private var lockSection: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { lock.isEnabled },
+                set: { newValue in Task { await lock.setEnabled(newValue) } }
+            )) {
+                Label("\(lock.biometryName) 잠금", systemImage: lock.biometryName == "Face ID" ? "faceid" : "lock")
+            }
+            .disabled(!lock.isAvailable && !lock.isEnabled)
+        } header: {
+            Text("잠금")
+        } footer: {
+            Text(lock.isAvailable
+                 ? "켜 두면 앱을 열 때마다 \(lock.biometryName)로 확인해요. 앱 전환 화면에서도 일정이 가려져요."
+                 : "이 기기에 암호가 설정돼 있지 않아 잠금을 쓸 수 없어요.")
+        }
+    }
+
+    private var categorySection: some View {
+        Section {
+            Button {
+                showCategories = true
+            } label: {
+                Label("카테고리 관리", systemImage: "tag")
+            }
+        } footer: {
+            Text("카테고리를 만들고, 이름·색을 바꾸고, 달력에서 숨길 수 있어요.")
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            Button {
+                exportBackup()
+            } label: {
+                Label("백업 내보내기 (JSON)", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                showImporter = true
+            } label: {
+                Label("백업 가져오기", systemImage: "square.and.arrow.down")
+            }
+        } header: {
+            Text("백업")
+        } footer: {
+            Text("일정, 결제, 할 일, 카테고리를 JSON 파일 하나로 저장해요. 파일 앱, iCloud Drive 등에 보관했다가 새 기기에서 가져올 수 있어요. 가져오면 지금 데이터는 백업 내용으로 바뀌어요.")
+        }
+    }
+
+    private var calendarSection: some View {
+        Section {
+            NavigationLink {
+                CalendarImportView()
+            } label: {
+                Label("iPhone 캘린더에서 가져오기", systemImage: "calendar.badge.plus")
+            }
+        } footer: {
+            Text("기본 캘린더 앱의 일정을 Someday로 복사해요. 이미 가져온 일정은 다시 가져오지 않아요.")
+        }
+    }
+
+    private var infoSection: some View {
+        Section("앱 정보") {
+            LabeledContent("버전", value: AppInfo.versionText)
+            LabeledContent("저장된 일정", value: "\(store.events.count)개")
+            LabeledContent("결제", value: "\(store.payments.count)개")
+            LabeledContent("할 일", value: "\(store.todos.count)개")
+        }
+    }
+
+    // Xcode 26 컴파일러가 한 덩어리 body를 시간 안에 검사하지 못해서 섹션·대화상자를 나눠 둔다
     var body: some View {
+        withDialogs(sectionList)
+    }
+
+    private var sectionList: some View {
         List {
-            Section {
-                Toggle(isOn: Binding(
-                    get: { lock.isEnabled },
-                    set: { newValue in Task { await lock.setEnabled(newValue) } }
-                )) {
-                    Label("\(lock.biometryName) 잠금", systemImage: lock.biometryName == "Face ID" ? "faceid" : "lock")
-                }
-                .disabled(!lock.isAvailable && !lock.isEnabled)
-            } header: {
-                Text("잠금")
-            } footer: {
-                Text(lock.isAvailable
-                     ? "켜 두면 앱을 열 때마다 \(lock.biometryName)로 확인해요. 앱 전환 화면에서도 일정이 가려져요."
-                     : "이 기기에 암호가 설정돼 있지 않아 잠금을 쓸 수 없어요.")
-            }
-
-            Section {
-                Button {
-                    showCategories = true
-                } label: {
-                    Label("카테고리 관리", systemImage: "tag")
-                }
-            } footer: {
-                Text("카테고리를 만들고, 이름·색을 바꾸고, 달력에서 숨길 수 있어요.")
-            }
-
-            Section {
-                Button {
-                    exportBackup()
-                } label: {
-                    Label("백업 내보내기 (JSON)", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    showImporter = true
-                } label: {
-                    Label("백업 가져오기", systemImage: "square.and.arrow.down")
-                }
-            } header: {
-                Text("백업")
-            } footer: {
-                Text("일정, 결제, 할 일, 카테고리를 JSON 파일 하나로 저장해요. 파일 앱, iCloud Drive 등에 보관했다가 새 기기에서 가져올 수 있어요. 가져오면 지금 데이터는 백업 내용으로 바뀌어요.")
-            }
-
-            Section {
-                NavigationLink {
-                    CalendarImportView()
-                } label: {
-                    Label("iPhone 캘린더에서 가져오기", systemImage: "calendar.badge.plus")
-                }
-            } footer: {
-                Text("기본 캘린더 앱의 일정을 Someday로 복사해요. 이미 가져온 일정은 다시 가져오지 않아요.")
-            }
-
-            Section("앱 정보") {
-                LabeledContent("버전", value: AppInfo.versionText)
-                LabeledContent("저장된 일정", value: "\(store.events.count)개")
-                LabeledContent("결제", value: "\(store.payments.count)개")
-                LabeledContent("할 일", value: "\(store.todos.count)개")
-            }
+            lockSection
+            categorySection
+            backupSection
+            calendarSection
+            infoSection
         }
         .listStyle(.insetGrouped)
         .themedList()
@@ -82,40 +103,51 @@ struct SettingsView: View {
         }
         .navigationTitle("설정")
         .navigationBarTitleDisplayMode(.inline)
-        .fileExporter(
-            isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
-            document: exportDocument,
-            contentType: .json,
-            defaultFilename: exportName
-        ) { result in
-            switch result {
-            case .success: message = "백업 파일을 저장했어요."
-            case .failure(let error): message = "저장하지 못했어요: \(error.localizedDescription)"
+    }
+
+    /// 파일 내보내기·가져오기, 가져오기 확인
+    private func withDialogs<Content: View>(_ content: Content) -> some View {
+        let withFiles = content
+            .fileExporter(
+                isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
+                document: exportDocument,
+                contentType: .json,
+                defaultFilename: exportName
+            ) { result in
+                switch result {
+                case .success: message = "백업 파일을 저장했어요."
+                case .failure(let error): message = "저장하지 못했어요: \(error.localizedDescription)"
+                }
             }
-        }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
-            readBackup(result)
-        }
-        .confirmationDialog(
-            "백업을 가져올까요?",
-            isPresented: Binding(get: { pendingBackup != nil }, set: { if !$0 { pendingBackup = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingBackup
-        ) { backup in
-            Button("지금 데이터를 백업으로 바꾸기", role: .destructive) {
-                backup.apply(to: store)
-                message = "백업을 가져왔어요. (\(backup.summary))"
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+                readBackup(result)
             }
-            Button("취소", role: .cancel) {}
-        } message: { backup in
-            Text("\(DateText.short.string(from: backup.exportedAt)) 백업: \(backup.summary)\n지금 앱에 있는 데이터는 지워져요.")
-        }
-        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("확인", role: .cancel) {}
-        }
-        .alert(lock.errorMessage ?? "", isPresented: Binding(get: { lock.errorMessage != nil }, set: { if !$0 { lock.errorMessage = nil } })) {
-            Button("확인", role: .cancel) {}
-        }
+            .confirmationDialog(
+                "백업을 가져올까요?",
+                isPresented: Binding(get: { pendingBackup != nil }, set: { if !$0 { pendingBackup = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingBackup
+            ) { backup in
+                Button("지금 데이터를 백업으로 바꾸기", role: .destructive) {
+                    backup.apply(to: store)
+                    message = "백업을 가져왔어요. (\(backup.summary))"
+                }
+                Button("취소", role: .cancel) {}
+            } message: { backup in
+                Text("\(DateText.short.string(from: backup.exportedAt)) 백업: \(backup.summary)\n지금 앱에 있는 데이터는 지워져요.")
+            }
+        return withAlerts(withFiles)
+    }
+
+    /// 결과·잠금 오류 알림
+    private func withAlerts<Content: View>(_ content: Content) -> some View {
+        content
+            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("확인", role: .cancel) {}
+            }
+            .alert(lock.errorMessage ?? "", isPresented: Binding(get: { lock.errorMessage != nil }, set: { if !$0 { lock.errorMessage = nil } })) {
+                Button("확인", role: .cancel) {}
+            }
     }
 
     private func exportBackup() {

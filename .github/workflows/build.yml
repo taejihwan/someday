@@ -11,6 +11,7 @@ on:
       - "Someday.xcodeproj/**"
       - ".github/workflows/build.yml"
       - "scripts/run-tests.sh"
+      - "scripts/select-xcode.sh"
   pull_request:
   workflow_dispatch:
 
@@ -29,8 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Xcode 버전
-        run: xcodebuild -version
+      - name: Xcode 고르기 (있으면 Xcode 26 — 알람(AlarmKit)에 필요)
+        run: scripts/select-xcode.sh --simulator
 
       - name: 빌드 + 단위 테스트 (iPhone 시뮬레이터)
         run: scripts/run-tests.sh test.log

@@ -31,6 +31,9 @@ struct EventEditorSheet: View {
     @State private var until: Date
     @State private var isMultiDay = false
     @State private var endDay: Date
+    /// 알람: nil이면 끔, 아니면 시작 몇 분 전
+    @State private var alarmMinutes: Int?
+    @State private var alarmSoundID = AlarmSoundLibrary.defaultID
     @State private var pendingAction: PendingAction?
 
     /// 새 일정
@@ -68,6 +71,8 @@ struct EventEditorSheet: View {
         let isMultiDay = event.isMultiDay(calendar: calendar)
         _isMultiDay = State(initialValue: isMultiDay)
         _endDay = State(initialValue: isMultiDay ? (event.endDay ?? start) : (calendar.date(byAdding: .day, value: 1, to: start) ?? start))
+        _alarmMinutes = State(initialValue: event.alarm?.minutesBefore)
+        _alarmSoundID = State(initialValue: event.alarm?.soundID ?? AlarmSoundLibrary.defaultID)
     }
 
     private var isEditing: Bool { editing != nil }
@@ -185,6 +190,30 @@ struct EventEditorSheet: View {
                     }
                 }
 
+                Section {
+                    Picker("알람", selection: $alarmMinutes) {
+                        Text("없음").tag(Int?.none)
+                        ForEach(EventAlarm.offsetChoices, id: \.self) { minutes in
+                            Text(EventAlarm.offsetText(minutes)).tag(Int?.some(minutes))
+                        }
+                    }
+                    if alarmMinutes != nil {
+                        NavigationLink {
+                            AlarmSoundPicker(selection: $alarmSoundID)
+                        } label: {
+                            LabeledContent("소리", value: AlarmSoundLibrary.sound(id: alarmSoundID).name)
+                        }
+                    }
+                } header: {
+                    Text("알람")
+                } footer: {
+                    if alarmMinutes != nil {
+                        Text(AlarmSupport.hasSystemAlarms
+                             ? "시계 앱 알람처럼 무음 모드에서도 울려요. 처음 한 번 알람 허용을 물어봐요."
+                             : "알림 소리로 울려요. 무음 모드에서는 진동만 울릴 수 있어요 (iOS 26부터는 무음에서도 울림).")
+                    }
+                }
+
                 if isEditing {
                     Section {
                         Button("일정 삭제", role: .destructive) {
@@ -268,6 +297,7 @@ struct EventEditorSheet: View {
             edited.categoryID = selectedCategoryID
             edited.repeatRule = rule
             edited.endDay = isMultiDay ? endDay : nil
+            edited.alarm = alarm
             store.update(edited, on: editing.day, scope: scope)
         } else {
             store.add(ScheduleEvent(
@@ -275,11 +305,16 @@ struct EventEditorSheet: View {
                 start: start,
                 categoryID: selectedCategoryID,
                 repeatRule: rule,
-                endDay: isMultiDay ? endDay : nil
+                endDay: isMultiDay ? endDay : nil,
+                alarm: alarm
             ))
         }
         onSaved(start)
         dismiss()
+    }
+
+    private var alarm: EventAlarm? {
+        alarmMinutes.map { EventAlarm(minutesBefore: $0, soundID: alarmSoundID) }
     }
 
     private func delete(scope: EditScope) {
