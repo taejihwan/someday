@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import CoreGraphics
 
 /// Someday 일정을 iPhone 캘린더의 "Someday" 캘린더에 써 넣는다 (한 방향: Someday → iPhone 캘린더)
 ///
