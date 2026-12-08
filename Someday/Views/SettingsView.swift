@@ -13,6 +13,47 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var showCategories = false
 
+    /// 설정 하나를 바꾸는 Binding (store.apply로 저장)
+    private func preference<Value>(_ keyPath: WritableKeyPath<Preferences, Value>) -> Binding<Value> {
+        Binding(
+            get: { store.preferences[keyPath: keyPath] },
+            set: { newValue in
+                var updated = store.preferences
+                updated[keyPath: keyPath] = newValue
+                store.apply(updated)
+            }
+        )
+    }
+
+    private var reminderSection: some View {
+        Section {
+            Picker("일정 기본 알림", selection: preference(\.eventReminderMinutes)) {
+                ForEach(Preferences.reminderChoices, id: \.self) { minutes in
+                    Text(minutes.map { EventAlarm.offsetText($0) } ?? "끔").tag(minutes)
+                }
+            }
+            Toggle("결제일 하루 전 알림", isOn: preference(\.paymentReminderEnabled))
+            if store.preferences.paymentReminderEnabled {
+                Picker("결제 알림 시각", selection: preference(\.paymentReminderHour)) {
+                    ForEach(0..<24, id: \.self) { hour in
+                        Text(hour < 12 ? "오전 \(hour == 0 ? 12 : hour)시" : "오후 \(hour == 12 ? 12 : hour - 12)시").tag(hour)
+                    }
+                }
+            }
+        } header: {
+            Text("알림")
+        } footer: {
+            Text("알람을 따로 켠 일정은 기본 알림 대신 알람이 울려요. 하루 종일 일정은 그날 오전 9시를 기준으로 알려요.")
+        }
+    }
+
+    private var calendarDisplaySection: some View {
+        Section("달력") {
+            Toggle("월요일부터 시작", isOn: preference(\.weekStartsOnMonday))
+            Toggle("음력 날짜 보기", isOn: preference(\.showLunarDates))
+        }
+    }
+
     private var lockSection: some View {
         Section {
             Toggle(isOn: Binding(
@@ -43,8 +84,25 @@ struct SettingsView: View {
         }
     }
 
+    /// 가장 최근 자동 백업 시각
+    private var lastAutoBackup: Date? {
+        AutoBackup.files().first.flatMap {
+            try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        }
+    }
+
     private var backupSection: some View {
         Section {
+            Toggle(isOn: preference(\.autoBackup)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("자동 백업")
+                    if store.preferences.autoBackup, let lastAutoBackup {
+                        Text("최근 백업 \(DateText.short.string(from: lastAutoBackup)) \(DateText.time.string(from: lastAutoBackup))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             Button {
                 exportBackup()
             } label: {
@@ -58,19 +116,53 @@ struct SettingsView: View {
         } header: {
             Text("백업")
         } footer: {
-            Text("일정, 결제, 할 일, 카테고리를 JSON 파일 하나로 저장해요. 파일 앱, iCloud Drive 등에 보관했다가 새 기기에서 가져올 수 있어요. 가져오면 지금 데이터는 백업 내용으로 바뀌어요.")
+            Text("일정, 결제, 할 일, 카테고리, 설정을 JSON 파일 하나로 저장해요. 파일 앱, iCloud Drive 등에 보관했다가 새 기기에서 가져올 수 있어요. 가져오면 지금 데이터는 백업 내용으로 바뀌어요.\n자동 백업은 하루 한 번 '파일 앱 → 나의 iPhone → Someday → Backups'에 최근 \(AutoBackup.keepCount)개를 남겨요. 앱을 지우면 같이 지워지니 중요한 백업은 다른 곳에도 옮겨 두세요.")
         }
     }
 
     private var calendarSection: some View {
         Section {
+            Toggle(isOn: Binding(get: { store.preferences.exportToSystemCalendar }, set: { setExport($0) })) {
+                Label("iPhone 캘린더에 보내기", systemImage: "calendar.badge.checkmark")
+            }
+            if store.preferences.exportToSystemCalendar {
+                Toggle("결제일도 보내기", isOn: preference(\.exportPayments))
+            }
             NavigationLink {
                 CalendarImportView()
             } label: {
                 Label("iPhone 캘린더에서 가져오기", systemImage: "calendar.badge.plus")
             }
+        } header: {
+            Text("iPhone 캘린더")
         } footer: {
-            Text("기본 캘린더 앱의 일정을 Someday로 복사해요. 이미 가져온 일정은 다시 가져오지 않아요.")
+            Text("보내기를 켜면 기본 캘린더 앱에 'Someday' 캘린더를 만들어 앞으로 1년 치 일정을 넣어 둬요. 위젯·Siri·Apple Watch에서도 보여요. 고치는 건 Someday에서 해 주세요(캘린더 앱에서 고친 내용은 다시 덮여요). 끄면 그 캘린더를 지워요.\n가져오기는 기본 캘린더의 일정을 Someday로 복사해요.")
+        }
+    }
+
+    /// 내보내기 켜기(권한 요청 후 바로 보내기)·끄기(Someday 캘린더 지우기)
+    private func setExport(_ isOn: Bool) {
+        Task { @MainActor in
+            let exporter = CalendarExporter.shared
+            if isOn {
+                guard await exporter.requestAccess() else {
+                    message = "캘린더 권한이 없어요. 설정 앱 → 개인정보 보호 및 보안 → 캘린더에서 Someday를 '전체 접근'으로 바꿔 주세요."
+                    return
+                }
+                var updated = store.preferences
+                updated.exportToSystemCalendar = true
+                store.apply(updated)
+                if let count = exporter.sync(store) {
+                    message = "iPhone 캘린더의 'Someday' 캘린더에 일정 \(count)개를 넣었어요."
+                } else {
+                    message = "iPhone 캘린더에 쓰지 못했어요. 잠시 뒤 다시 해 주세요."
+                }
+            } else {
+                var updated = store.preferences
+                updated.exportToSystemCalendar = false
+                store.apply(updated)
+                exporter.removeCalendar()
+            }
         }
     }
 
@@ -90,6 +182,8 @@ struct SettingsView: View {
 
     private var sectionList: some View {
         List {
+            reminderSection
+            calendarDisplaySection
             lockSection
             categorySection
             backupSection

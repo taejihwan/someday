@@ -19,16 +19,21 @@ struct CalendarScreen: View {
 
     private var calendar: Calendar { store.calendar }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-    private let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
+    /// 주 시작 요일부터 (1 = 일요일 … 7 = 토요일)
+    private var weekdayOrder: [Int] { (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 } }
 
     var body: some View {
         VStack(spacing: 10) {
             header
-            weekdayRow
-            monthGrid
-                .frame(maxHeight: isDayOpen ? nil : .infinity, alignment: .top)
-                // 아래 목록이 열려도 달력은 줄어들지 않고 제 높이를 지킨다 (점·막대가 잘리지 않게)
-                .fixedSize(horizontal: false, vertical: isDayOpen)
+            Group {
+                weekdayRow
+                monthGrid
+                    .frame(maxHeight: isDayOpen ? nil : .infinity, alignment: .top)
+                    // 아래 목록이 열려도 달력은 줄어들지 않고 제 높이를 지킨다 (점·막대가 잘리지 않게)
+                    .fixedSize(horizontal: false, vertical: isDayOpen)
+            }
+            // 칸 폭이 정해진 달력은 글자를 너무 키우면 넘치므로 큰 글자 설정은 xxLarge까지만 따른다
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             if isDayOpen {
                 dayPanel
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -122,10 +127,10 @@ struct CalendarScreen: View {
 
     private var weekdayRow: some View {
         LazyVGrid(columns: columns) {
-            ForEach(weekdays.indices, id: \.self) { index in
-                Text(weekdays[index])
+            ForEach(weekdayOrder, id: \.self) { weekday in
+                Text(Recurrence.weekdayNames[weekday - 1])
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(index == 0 ? Color.holidayText : index == 6 ? Color.saturdayText : Color.inkMuted)
+                    .foregroundStyle(weekday == 1 ? Color.holidayText : weekday == 7 ? Color.saturdayText : Color.inkMuted)
             }
         }
     }
@@ -142,6 +147,7 @@ struct CalendarScreen: View {
                     spans: store.weekSpans(week: weeks[index]),
                     selectedDate: isDayOpen ? selectedDate : nil,
                     expanded: !isDayOpen,
+                    showsLunar: store.preferences.showLunarDates,
                     calendar: calendar,
                     items: { store.items(on: $0) },
                     onSelect: select
@@ -165,6 +171,12 @@ struct CalendarScreen: View {
                 Text(selectedHoliday)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.holidayText)
+            }
+            if store.preferences.showLunarDates, let lunar = LunarDate(selectedDate, calendar: calendar) {
+                Text(lunar.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             Text("일정 \(selectedDayItems.count)개")
@@ -200,7 +212,7 @@ struct CalendarScreen: View {
                         Image(systemName: "flag.fill")
                             .font(.footnote)
                         Text(selectedHoliday)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                         Spacer()
                         Text("공휴일").font(.footnote.weight(.medium))
                     }
@@ -280,12 +292,17 @@ struct WeekRow: View {
     let selectedDate: Date?
     /// 달력만 크게 보일 때: 칸이 커지고 점 대신 일정 제목
     var expanded = false
+    /// 날짜 아래에 음력 날짜 (설정)
+    var showsLunar = false
     let calendar: Calendar
     let items: (Date) -> [DayItem]
     let onSelect: (Date) -> Void
 
     static let topPadding: CGFloat = 4
     static let numberHeight: CGFloat = 38
+    static let lunarHeight: CGFloat = 11
+    /// 날짜 숫자(+음력) 자리 높이. 여러 날 막대는 이 아래에 그린다.
+    private var numberAreaHeight: CGFloat { Self.numberHeight + (showsLunar ? Self.lunarHeight : 0) }
     static let barHeight: CGFloat = 15
     static let barSpacing: CGFloat = 2
 
@@ -313,6 +330,8 @@ struct WeekRow: View {
                         labels: expanded ? singleDay : [],
                         labelLimit: labelLimit,
                         expanded: expanded,
+                        lunarText: showsLunar ? LunarDate(day, calendar: calendar)?.shortText : nil,
+                        numberAreaHeight: numberAreaHeight,
                         calendar: calendar
                     ) {
                         onSelect(day)
@@ -335,7 +354,7 @@ struct WeekRow: View {
                         )
                         .offset(
                             x: columnWidth * CGFloat(span.startColumn) + (span.continuesBefore ? 0 : 2),
-                            y: Self.topPadding + Self.numberHeight + CGFloat(span.lane) * (Self.barHeight + Self.barSpacing)
+                            y: Self.topPadding + numberAreaHeight + CGFloat(span.lane) * (Self.barHeight + Self.barSpacing)
                         )
                 }
             }
@@ -384,14 +403,23 @@ struct DayCell: View {
     var labels: [DayItem] = []
     var labelLimit = 3
     var expanded = false
+    /// 음력 날짜 "10.19" (설정을 켰을 때만)
+    var lunarText: String? = nil
+    var numberAreaHeight: CGFloat = WeekRow.numberHeight
     let calendar: Calendar
     let action: () -> Void
+
+    /// 글자 크기 설정을 따라 커지는 숫자·제목 크기 (달력에서 xxLarge까지)
+    @ScaledMetric(relativeTo: .subheadline) private var numberSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10
 
     private var numberColor: Color {
         if isSelected { return .selectionText }
         if isToday { return .todayText }
-        if column == 0 || holiday != nil { return .holidayText }
-        if column == 6 { return .saturdayText }
+        // 주 시작 요일과 상관없이 실제 요일로 색을 정한다
+        let weekday = calendar.component(.weekday, from: day)
+        if weekday == 1 || holiday != nil { return .holidayText }
+        if weekday == 7 { return .saturdayText }
         return .primary
     }
 
@@ -402,7 +430,7 @@ struct DayCell: View {
         return VStack(spacing: 2) {
             ForEach(shown) { item in
                 Text(item.title)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: labelSize, weight: .medium))
                     .foregroundStyle(item.category.ink)
                     .lineLimit(1)
                     .padding(.horizontal, 3)
@@ -414,7 +442,7 @@ struct DayCell: View {
             }
             if overflow {
                 Text("+\(labels.count - shown.count)")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: labelSize, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 3)
@@ -426,6 +454,7 @@ struct DayCell: View {
 
     private var accessibilityText: String {
         var parts = [DateText.monthDay.string(from: day)]
+        if lunarText != nil, let lunar = LunarDate(day, calendar: calendar) { parts.append(lunar.text) }
         if let holiday { parts.append(holiday) }
         parts.append("일정 \(itemCount)개")
         return parts.joined(separator: ", ")
@@ -440,12 +469,21 @@ struct DayCell: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 0) {
-                Text("\(calendar.component(.day, from: day))")
-                    .font(.system(size: 15, weight: isSelected || isToday ? .bold : .medium))
-                    .foregroundStyle(numberColor)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(circleColor))
-                    .frame(height: WeekRow.numberHeight, alignment: .top)
+                VStack(spacing: 0) {
+                    Text("\(calendar.component(.day, from: day))")
+                        .font(.system(size: numberSize, weight: isSelected || isToday ? .bold : .medium))
+                        .foregroundStyle(numberColor)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(circleColor))
+                    if let lunarText {
+                        Text(lunarText)
+                            .font(.system(size: 9))
+                            .foregroundStyle(Color.inkMuted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .frame(height: numberAreaHeight, alignment: .top)
 
                 // 여러 날 일정 막대가 들어갈 자리
                 Color.clear.frame(height: barAreaHeight)
@@ -485,7 +523,13 @@ struct EventRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
+                if let location = item.location {
+                    Label(location, systemImage: "mappin.and.ellipse")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 HStack(spacing: 4) {
                     Text(item.category.name)
                     if let repeatText = item.repeatText {

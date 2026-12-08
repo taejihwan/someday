@@ -18,7 +18,7 @@ import Foundation
 /// - `sounds`: 알람 소리 고르기
 enum DebugLaunch {
     enum Screen: String, CaseIterable {
-        case calendar, day, sidebar, add, payments, edit, paymentsManage, categories, holiday, todos, search, settings, sounds
+        case calendar, day, sidebar, add, payments, edit, paymentsManage, categories, holiday, todos, search, settings, sounds, timetable
     }
 
     static var screen: Screen? {

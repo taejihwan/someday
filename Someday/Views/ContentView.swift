@@ -24,6 +24,7 @@ struct ContentView: View {
     enum Route: Hashable {
         case payments(PaymentsView.Tab)
         case todos
+        case timetable
         case search
         case settings
     }
@@ -113,6 +114,8 @@ struct ContentView: View {
                 switch route {
                 case .payments(let tab): PaymentsView(initialTab: tab)
                 case .todos: TodoListView()
+                case .timetable:
+                    TimetableView { eventID, day in editTarget = EditTarget(eventID: eventID, day: day) }
                 case .search: SearchView(onSelectDay: showDay, initialQuery: DebugLaunch.screen == .search ? "시험" : "")
                 case .settings: SettingsView()
                 }
@@ -139,6 +142,22 @@ struct ContentView: View {
                 }
             }
         }
+        // 지운 직후 아래에 "되돌리기" (다른 화면으로 들어가 있어도 보이도록 NavigationStack 위에)
+        .overlay(alignment: .bottom) {
+            if let snapshot = store.undoSnapshot {
+                UndoToast(message: snapshot.message) {
+                    withAnimation { store.undo() }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: snapshot.id) {
+                    try? await Task.sleep(for: .seconds(6))
+                    withAnimation { store.clearUndo(id: snapshot.id) }
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: store.undoSnapshot?.id)
     }
 
     // MARK: - 제스처
@@ -176,12 +195,16 @@ struct ContentView: View {
         case .paymentsManage: path = [.payments(.manage)]
         case .day: isDayOpen = true
         case .todos: path = [.todos]
+        case .timetable: path = [.timetable]
         case .search: path = [.search]
         case .settings: path = [.settings]
         case .categories: showCategories = true
         case .sounds: showSounds = true
         case .holiday:
-            // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음)
+            // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음) + 음력 날짜 보기
+            var preferences = store.preferences
+            preferences.showLunarDates = true
+            store.apply(preferences)
             let calendar = store.calendar
             if let day = (1...400).lazy
                 .compactMap({ calendar.date(byAdding: .day, value: $0, to: .now) })
@@ -228,4 +251,33 @@ struct ContentView: View {
     ContentView()
         .environment(ScheduleStore())
         .preferredColorScheme(.dark)
+}
+
+/// 지운 뒤 잠깐 보이는 "되돌리기" 안내
+struct UndoToast: View {
+    let message: String
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "trash")
+                .foregroundStyle(Color.inkMuted)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(Color.ink)
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("되돌리기", action: onUndo)
+                .font(.subheadline.bold())
+                .foregroundStyle(Color.brand)
+                .frame(minHeight: 44)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)   // 떠 있는 안내라 카드와 달리 그림자
+        .accessibilityElement(children: .contain)
+    }
 }
