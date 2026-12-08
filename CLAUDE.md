@@ -21,6 +21,7 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
 - iPhone 캘린더로 보내기: `ScheduleStore.calendarExportItems(from:days:)`가 회차별 항목(열쇠 = `event/<id>/<yyyy-MM-dd>`)을 만들고, `CalendarExporter`(Services)가 Someday 전용 캘린더 안에서만 URL(`someday://occurrence/<열쇠>`)로 짝을 맞춰 만들기·고치기·지우기를 한다. 한 방향(Someday → 캘린더)이고, 가져온 일정(`externalID`가 "ek:")은 보내지 않는다.
 - 시간표(`TimetableView`)의 칸 계산은 `ScheduleStore.timetableBlocks(week:)`, D-day 고정은 `pinnedDDays(today:)`, 음력 날짜는 `LunarDate`에서만 한다.
+- 학기 시간표 등록(`SemesterSetupView`, 시간표 화면 오른쪽 위)은 `SemesterPlan`이 수업마다 "매주(요일들), 학기 마지막 날까지" 반복 일정을 만든다. 공휴일 건너뛰기는 저장 형식을 바꾸지 않고 그 회차를 `skippedDays`에 넣는다. 기본 학기 기간은 `SemesterPlan.defaultTerm`(1학기 3/2~6/19, 2학기 9/1~12/18).
 - 지우기(일정·결제·할 일)는 `undoSnapshot`에 직전 상태를 남기고 `ContentView`의 `UndoToast`가 되돌리기를 보여 준다. 새 지우기 기능도 store 메서드 안에서 `rememberForUndo`를 부른다.
 - 자동 백업은 `AutoBackup`(하루 한 번, 백그라운드로 갈 때, Documents/Backups, 7개 보관). 파일 앱에 보이도록 `Config/Someday-Info.plist`에 `UIFileSharingEnabled`가 있다.
 - 글자 크기: 목록·폼은 텍스트 스타일(`.subheadline` 등)을 쓴다. 칸 폭이 정해진 달력·시간표만 작은 고정 크기나 `@ScaledMetric`을 쓰고 `.dynamicTypeSize(...xxLarge)`로 제한한다.

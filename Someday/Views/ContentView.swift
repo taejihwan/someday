@@ -195,7 +195,7 @@ struct ContentView: View {
         case .paymentsManage: path = [.payments(.manage)]
         case .day: isDayOpen = true
         case .todos: path = [.todos]
-        case .timetable: path = [.timetable]
+        case .timetable, .semester: path = [.timetable]
         case .search: path = [.search]
         case .settings: path = [.settings]
         case .categories: showCategories = true

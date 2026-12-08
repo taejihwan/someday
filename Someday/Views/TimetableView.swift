@@ -8,6 +8,8 @@ struct TimetableView: View {
     var onEdit: (UUID, Date) -> Void = { _, _ in }
 
     @State private var anchor = Date.now
+    /// 학기 시간표 등록 화면 (스크린샷 모드 `-screen semester`면 열린 채로 시작)
+    @State private var showSemester = DebugLaunch.screen == .semester
 
     private var calendar: Calendar { store.calendar }
     private let hourHeight: CGFloat = 52
@@ -33,6 +35,9 @@ struct TimetableView: View {
                 grid
                     .padding(.bottom, 16)
             }
+            .overlay(alignment: .top) {
+                if blocks.isEmpty { emptyCard }
+            }
         }
         .background(Color.appBackground)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // 칸이 좁아서 아주 큰 글자는 제한
@@ -45,6 +50,46 @@ struct TimetableView: View {
         )
         .navigationTitle("시간표")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSemester = true } label: {
+                    Image(systemName: "calendar.badge.plus")
+                }
+                .accessibilityLabel("학기 시간표 등록")
+            }
+        }
+        .sheet(isPresented: $showSemester) {
+            SemesterSetupView(plan: DebugLaunch.screen == .semester ? .sample(store: store) : .initial(store: store)) { start in
+                // 학기가 아직 시작 전이면 첫 주로, 이미 시작했으면 이번 주 그대로
+                if start > .now { anchor = start }
+            }
+            .environment(store)
+        }
+    }
+
+    /// 이번 주에 시간 있는 일정이 없을 때: 학기 시간표 등록으로 안내
+    private var emptyCard: some View {
+        VStack(spacing: 10) {
+            Text("이번 주에는 시간표에 넣을 일정이 없어요")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.ink)
+                .multilineTextAlignment(.center)
+            Button { showSemester = true } label: {
+                Label("학기 시간표 등록", systemImage: "calendar.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.onBrandFill)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(Color.brandFill))
+            }
+            .buttonStyle(.pressable)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
+        .padding(.horizontal, 24)
+        .padding(.top, 60)
     }
 
     // MARK: - 위쪽
