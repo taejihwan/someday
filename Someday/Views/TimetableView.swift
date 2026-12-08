@@ -84,7 +84,7 @@ struct TimetableView: View {
 
     private var dayHeader: some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: timeColumnWidth)
+            Color.clear.frame(width: timeColumnWidth, height: 1)   // 높이를 주지 않으면 세로로 늘어난다
             ForEach(week, id: \.self) { day in
                 let isToday = calendar.isDateInToday(day)
                 VStack(spacing: 2) {
