@@ -105,13 +105,47 @@ struct SettingsView: View {
 
     private var calendarSection: some View {
         Section {
+            Toggle(isOn: Binding(get: { store.preferences.exportToSystemCalendar }, set: { setExport($0) })) {
+                Label("iPhone 캘린더에 보내기", systemImage: "calendar.badge.checkmark")
+            }
+            if store.preferences.exportToSystemCalendar {
+                Toggle("결제일도 보내기", isOn: preference(\.exportPayments))
+            }
             NavigationLink {
                 CalendarImportView()
             } label: {
                 Label("iPhone 캘린더에서 가져오기", systemImage: "calendar.badge.plus")
             }
+        } header: {
+            Text("iPhone 캘린더")
         } footer: {
-            Text("기본 캘린더 앱의 일정을 Someday로 복사해요. 이미 가져온 일정은 다시 가져오지 않아요.")
+            Text("보내기를 켜면 기본 캘린더 앱에 'Someday' 캘린더를 만들어 앞으로 1년 치 일정을 넣어 둬요. 위젯·Siri·Apple Watch에서도 보여요. 고치는 건 Someday에서 해 주세요(캘린더 앱에서 고친 내용은 다시 덮여요). 끄면 그 캘린더를 지워요.\n가져오기는 기본 캘린더의 일정을 Someday로 복사해요.")
+        }
+    }
+
+    /// 내보내기 켜기(권한 요청 후 바로 보내기)·끄기(Someday 캘린더 지우기)
+    private func setExport(_ isOn: Bool) {
+        Task { @MainActor in
+            let exporter = CalendarExporter.shared
+            if isOn {
+                guard await exporter.requestAccess() else {
+                    message = "캘린더 권한이 없어요. 설정 앱 → 개인정보 보호 및 보안 → 캘린더에서 Someday를 '전체 접근'으로 바꿔 주세요."
+                    return
+                }
+                var updated = store.preferences
+                updated.exportToSystemCalendar = true
+                store.apply(updated)
+                if let count = exporter.sync(store) {
+                    message = "iPhone 캘린더의 'Someday' 캘린더에 일정 \(count)개를 넣었어요."
+                } else {
+                    message = "iPhone 캘린더에 쓰지 못했어요. 잠시 뒤 다시 해 주세요."
+                }
+            } else {
+                var updated = store.preferences
+                updated.exportToSystemCalendar = false
+                store.apply(updated)
+                exporter.removeCalendar()
+            }
         }
     }
 

@@ -16,6 +16,7 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     menuSection
+                    dDaySection
                     weekTodoSection
                     paymentSection
                 }
@@ -68,6 +69,7 @@ struct SidebarView: View {
         let openTodos = store.todos.filter { !$0.isDone }.count
         return VStack(spacing: 2) {
             menuRow("할 일", systemImage: "checklist", badge: openTodos > 0 ? "\(openTodos)" : nil, route: .todos)
+            menuRow("시간표", systemImage: "tablecells", route: .timetable)
             menuRow("검색", systemImage: "magnifyingglass", route: .search)
             menuRow("설정", systemImage: "gearshape", route: .settings)
         }
@@ -98,6 +100,59 @@ struct SidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
+    }
+
+    // MARK: - 고정한 D-day
+
+    /// 일정 편집에서 "사이드바에 D-day 고정"을 켠 일정들 (없으면 숨김)
+    @ViewBuilder
+    private var dDaySection: some View {
+        let entries = store.pinnedDDays(today: today)
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                SectionTitle("D-day").padding(.horizontal, 8)
+                ForEach(entries) { entry in
+                    Button {
+                        onSelectDay(entry.date)
+                    } label: {
+                        HStack(spacing: 10) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(store.category(id: entry.event.categoryID).mark)
+                                .frame(width: 4, height: 28)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.event.title)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Color.ink)
+                                    .lineLimit(1)
+                                Text(dDayDateText(entry))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Text(entry.text)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(entry.days == 0 ? Color.holidayText : Color.brand)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.hairline))
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("\(entry.event.title), \(entry.text)")
+                }
+            }
+        }
+    }
+
+    /// "12월 25일 (금)" + 음력 반복이면 음력 날짜도
+    private func dDayDateText(_ entry: DDayEntry) -> String {
+        var text = DateText.short.string(from: entry.date)
+        if entry.event.repeatRule.recurrence?.lunar == true, let lunar = LunarDate(entry.date, calendar: store.calendar) {
+            text += " · \(lunar.text)"
+        }
+        return text
     }
 
     // MARK: - 이번 주 할 일 (D-day)

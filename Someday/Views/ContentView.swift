@@ -24,6 +24,7 @@ struct ContentView: View {
     enum Route: Hashable {
         case payments(PaymentsView.Tab)
         case todos
+        case timetable
         case search
         case settings
     }
@@ -113,6 +114,8 @@ struct ContentView: View {
                 switch route {
                 case .payments(let tab): PaymentsView(initialTab: tab)
                 case .todos: TodoListView()
+                case .timetable:
+                    TimetableView { eventID, day in editTarget = EditTarget(eventID: eventID, day: day) }
                 case .search: SearchView(onSelectDay: showDay, initialQuery: DebugLaunch.screen == .search ? "시험" : "")
                 case .settings: SettingsView()
                 }
@@ -176,12 +179,16 @@ struct ContentView: View {
         case .paymentsManage: path = [.payments(.manage)]
         case .day: isDayOpen = true
         case .todos: path = [.todos]
+        case .timetable: path = [.timetable]
         case .search: path = [.search]
         case .settings: path = [.settings]
         case .categories: showCategories = true
         case .sounds: showSounds = true
         case .holiday:
-            // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음)
+            // 다음 대체공휴일이 있는 달 (설날·추석 연휴와 대체공휴일을 함께 보기 좋음) + 음력 날짜 보기
+            var preferences = store.preferences
+            preferences.showLunarDates = true
+            store.apply(preferences)
             let calendar = store.calendar
             if let day = (1...400).lazy
                 .compactMap({ calendar.date(byAdding: .day, value: $0, to: .now) })

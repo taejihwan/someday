@@ -373,6 +373,19 @@ struct TodoItem: Identifiable, Equatable {
     }
 }
 
+// MARK: - D-day
+
+/// 사이드바에 고정한 일정의 D-day
+struct DDayEntry: Identifiable {
+    let event: ScheduleEvent
+    /// 다음 회차(반복) 또는 그 일정 날짜
+    let date: Date
+    /// 오늘부터 며칠 남았는지 (지났으면 음수)
+    let days: Int
+    var id: UUID { event.id }
+    var text: String { TodoItem.dDayText(days) }
+}
+
 // MARK: - 알림
 
 /// 기기에 예약할 미리 알림 한 건

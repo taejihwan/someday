@@ -61,6 +61,7 @@ struct SomedayApp: App {
                     // 앱으로 돌아올 때마다 앞으로 30일 치 알림을 다시 채운다
                     case .active:
                         rescheduleReminders()
+                        syncSystemCalendar()   // 날짜가 지나면 1년 뒤 회차를 더 채운다
                         // 백그라운드에서 돌아왔을 때만 바로 Face ID (Face ID 창 자체가 잠깐 비활성으로 만들어서,
                         // 취소했을 때 다시 뜨는 반복을 막으려고) — 취소하면 잠금 화면의 버튼으로 연다
                         if oldPhase == .background { Task { await lock.unlock() } }
@@ -78,6 +79,14 @@ struct SomedayApp: App {
     private func dataChanged() {
         persistence.save(store)
         rescheduleReminders()
+        syncSystemCalendar()
+    }
+
+    /// 켜 두었으면 iPhone 캘린더의 Someday 캘린더도 맞춘다 (잠깐 모았다가 한 번에)
+    @MainActor
+    private func syncSystemCalendar() {
+        guard store.preferences.exportToSystemCalendar, !DebugLaunch.usesSampleData else { return }
+        CalendarExporter.shared.scheduleSync(store)
     }
 
     @MainActor

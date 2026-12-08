@@ -301,6 +301,18 @@ final class ScheduleStore {
         return nil
     }
 
+    /// 사이드바에 고정한 D-day: 다음 회차(반복) 또는 그날까지 남은 날. 지난 하루 일정은 D+N, 가까운 순
+    func pinnedDDays(today: Date) -> [DDayEntry] {
+        let start = calendar.startOfDay(for: today)
+        return events
+            .filter(\.pinnedDDay)
+            .compactMap { event -> DDayEntry? in
+                guard let day = nextOccurrence(of: event, from: start) else { return nil }
+                return DDayEntry(event: event, date: day, days: calendar.daysBetween(start, day))
+            }
+            .sorted { ($0.days < 0 ? 1 : 0, abs($0.days)) < ($1.days < 0 ? 1 : 0, abs($1.days)) }
+    }
+
     // MARK: - 백업
 
     /// 백업 파일 내용으로 전부 바꾼다 (가져오기)
@@ -536,17 +548,25 @@ final class ScheduleStore {
             let date = calendar.date(byAdding: .day, value: offset, to: base)!
             return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date)!
         }
+        func weekday(_ offset: Int) -> Int { calendar.component(.weekday, from: day(offset, 0)) }
 
         events = [
             ScheduleEvent(title: "전공 수업", start: day(0, 10), categoryID: "lecture",
                           repeatRule: .weekly(until: day(21, 0)),
-                          alarm: EventAlarm(minutesBefore: 10, soundID: AlarmSoundLibrary.defaultID)),
+                          alarm: EventAlarm(minutesBefore: 10, soundID: AlarmSoundLibrary.defaultID),
+                          endTime: day(0, 11, 30), location: "공학관 302호"),
+            ScheduleEvent(title: "영어 회화", start: day(1, 9), categoryID: "lecture",
+                          repeatRule: .repeating(Recurrence(frequency: .weekly, weekdays: [weekday(1), weekday(3)], until: day(28, 0))),
+                          endTime: day(1, 10, 15)),
+            ScheduleEvent(title: "엄마 생신", start: day(11, 0), categoryID: "personal",
+                          repeatRule: .repeating(Recurrence(frequency: .yearly, lunar: true)),
+                          isAllDay: true, pinnedDDay: true),
             ScheduleEvent(title: "일정 앱 화면 기획", start: day(0, 14), categoryID: "personal"),
             ScheduleEvent(title: "동아리 MT", start: day(1, 14), categoryID: "meeting", endDay: day(2, 0)),
             ScheduleEvent(title: "친구들과 저녁 약속", start: day(2, 19), categoryID: "meeting"),
             ScheduleEvent(title: "과제 제출 마감", start: day(6, 23, 59), categoryID: "task"),
             ScheduleEvent(title: "전공 퀴즈", start: day(9, 13), categoryID: "exam"),
-            ScheduleEvent(title: "기말고사 기간", start: day(13, 9), categoryID: "exam", endDay: day(17, 0)),
+            ScheduleEvent(title: "기말고사 기간", start: day(13, 9), categoryID: "exam", endDay: day(17, 0), pinnedDDay: true),
             ScheduleEvent(title: "가족 여행", start: day(17, 8), categoryID: "personal", endDay: day(20, 0)),
             ScheduleEvent(title: "팀 프로젝트 발표", start: day(16, 15), categoryID: "task")
         ]

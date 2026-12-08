@@ -143,6 +143,7 @@ struct CalendarScreen: View {
                     spans: store.weekSpans(week: weeks[index]),
                     selectedDate: isDayOpen ? selectedDate : nil,
                     expanded: !isDayOpen,
+                    showsLunar: store.preferences.showLunarDates,
                     calendar: calendar,
                     items: { store.items(on: $0) },
                     onSelect: select
@@ -166,6 +167,12 @@ struct CalendarScreen: View {
                 Text(selectedHoliday)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.holidayText)
+            }
+            if store.preferences.showLunarDates, let lunar = LunarDate(selectedDate, calendar: calendar) {
+                Text(lunar.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             Text("일정 \(selectedDayItems.count)개")
@@ -281,12 +288,17 @@ struct WeekRow: View {
     let selectedDate: Date?
     /// 달력만 크게 보일 때: 칸이 커지고 점 대신 일정 제목
     var expanded = false
+    /// 날짜 아래에 음력 날짜 (설정)
+    var showsLunar = false
     let calendar: Calendar
     let items: (Date) -> [DayItem]
     let onSelect: (Date) -> Void
 
     static let topPadding: CGFloat = 4
     static let numberHeight: CGFloat = 38
+    static let lunarHeight: CGFloat = 11
+    /// 날짜 숫자(+음력) 자리 높이. 여러 날 막대는 이 아래에 그린다.
+    private var numberAreaHeight: CGFloat { Self.numberHeight + (showsLunar ? Self.lunarHeight : 0) }
     static let barHeight: CGFloat = 15
     static let barSpacing: CGFloat = 2
 
@@ -314,6 +326,8 @@ struct WeekRow: View {
                         labels: expanded ? singleDay : [],
                         labelLimit: labelLimit,
                         expanded: expanded,
+                        lunarText: showsLunar ? LunarDate(day, calendar: calendar)?.shortText : nil,
+                        numberAreaHeight: numberAreaHeight,
                         calendar: calendar
                     ) {
                         onSelect(day)
@@ -336,7 +350,7 @@ struct WeekRow: View {
                         )
                         .offset(
                             x: columnWidth * CGFloat(span.startColumn) + (span.continuesBefore ? 0 : 2),
-                            y: Self.topPadding + Self.numberHeight + CGFloat(span.lane) * (Self.barHeight + Self.barSpacing)
+                            y: Self.topPadding + numberAreaHeight + CGFloat(span.lane) * (Self.barHeight + Self.barSpacing)
                         )
                 }
             }
@@ -385,6 +399,9 @@ struct DayCell: View {
     var labels: [DayItem] = []
     var labelLimit = 3
     var expanded = false
+    /// 음력 날짜 "10.19" (설정을 켰을 때만)
+    var lunarText: String? = nil
+    var numberAreaHeight: CGFloat = WeekRow.numberHeight
     let calendar: Calendar
     let action: () -> Void
 
@@ -429,6 +446,7 @@ struct DayCell: View {
 
     private var accessibilityText: String {
         var parts = [DateText.monthDay.string(from: day)]
+        if lunarText != nil, let lunar = LunarDate(day, calendar: calendar) { parts.append(lunar.text) }
         if let holiday { parts.append(holiday) }
         parts.append("일정 \(itemCount)개")
         return parts.joined(separator: ", ")
@@ -443,12 +461,21 @@ struct DayCell: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 0) {
-                Text("\(calendar.component(.day, from: day))")
-                    .font(.system(size: 15, weight: isSelected || isToday ? .bold : .medium))
-                    .foregroundStyle(numberColor)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(circleColor))
-                    .frame(height: WeekRow.numberHeight, alignment: .top)
+                VStack(spacing: 0) {
+                    Text("\(calendar.component(.day, from: day))")
+                        .font(.system(size: 15, weight: isSelected || isToday ? .bold : .medium))
+                        .foregroundStyle(numberColor)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(circleColor))
+                    if let lunarText {
+                        Text(lunarText)
+                            .font(.system(size: 9))
+                            .foregroundStyle(Color.inkMuted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .frame(height: numberAreaHeight, alignment: .top)
 
                 // 여러 날 일정 막대가 들어갈 자리
                 Color.clear.frame(height: barAreaHeight)
