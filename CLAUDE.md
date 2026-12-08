@@ -16,7 +16,7 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - UI를 바꿀 때는 `.claude/skills/ui-ux-pro-max`(UI UX Pro Max 스킬, MIT)의 `references/pro-rules.md` 체크리스트와 `data/stacks/swiftui.csv`를 참고한다. 이 폴더는 원본 복사본이라 고치지 않는다.
 - 결제 남은 기간은 `Payment.status(today:calendar:)` 한 곳에서 계산한다.
 - 달력 화면은 두 상태: 처음엔 달력만 크게(`isDayOpen == false`, 칸에 일정 제목), 날짜를 누르면 작아지고 아래에 그날 목록(`isDayOpen == true`). 다른 화면에서 날짜로 이동할 때는 `ContentView.showDay(_:)`로 연다.
-- 사이드바: 메뉴(할 일·검색·설정), 이번 주 할 일(D-day), 결제 예정만. 카테고리 관리·숨기기는 설정 → 카테고리 관리.
+- 사이드바: 메뉴(할 일·시간표·검색·설정), 고정한 D-day(있을 때만), 이번 주 할 일(D-day), 결제 예정만. 카테고리 관리·숨기기는 설정 → 카테고리 관리.
 - 키보드는 `KeyboardDismiss`(창 전체 탭)로 입력칸 밖을 누르면 내려간다. 새 입력 화면의 목록·폼에는 `.scrollDismissesKeyboard(.interactively)`를 붙인다.
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
 - iPhone 캘린더로 보내기: `ScheduleStore.calendarExportItems(from:days:)`가 회차별 항목(열쇠 = `event/<id>/<yyyy-MM-dd>`)을 만들고, `CalendarExporter`(Services)가 Someday 전용 캘린더 안에서만 URL(`someday://occurrence/<열쇠>`)로 짝을 맞춰 만들기·고치기·지우기를 한다. 한 방향(Someday → 캘린더)이고, 가져온 일정(`externalID`가 "ek:")은 보내지 않는다.

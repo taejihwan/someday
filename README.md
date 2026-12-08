@@ -10,6 +10,7 @@ SwiftUI로 만들었고 iOS 17 이상, iPhone에서 동작합니다. App Store�
 <p>
   <img src="https://raw.githubusercontent.com/taejihwan/someday/screenshots/main/light-calendar.png" width="200" alt="달력">
   <img src="https://raw.githubusercontent.com/taejihwan/someday/screenshots/main/light-day.png" width="200" alt="날짜를 누른 화면">
+  <img src="https://raw.githubusercontent.com/taejihwan/someday/screenshots/main/light-timetable.png" width="200" alt="주간 시간표">
   <img src="https://raw.githubusercontent.com/taejihwan/someday/screenshots/main/light-payments.png" width="200" alt="결제일">
   <img src="https://raw.githubusercontent.com/taejihwan/someday/screenshots/main/dark-day.png" width="200" alt="다크 모드">
 </p>
