@@ -28,7 +28,7 @@ struct SidebarView: View {
 
             Button(action: onAdd) {
                 Label("새 일정 추가", systemImage: "plus")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.subheadline.bold())
                     .foregroundStyle(Color.onAction)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.action))
@@ -81,10 +81,10 @@ struct SidebarView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(Color.brand)
                     .frame(width: 24)
-                Text(title).font(.system(size: 15))
+                Text(title).font(.subheadline)
                 Spacer()
                 if let badge {
                     Text(badge)

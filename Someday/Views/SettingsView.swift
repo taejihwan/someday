@@ -84,8 +84,25 @@ struct SettingsView: View {
         }
     }
 
+    /// 가장 최근 자동 백업 시각
+    private var lastAutoBackup: Date? {
+        AutoBackup.files().first.flatMap {
+            try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        }
+    }
+
     private var backupSection: some View {
         Section {
+            Toggle(isOn: preference(\.autoBackup)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("자동 백업")
+                    if store.preferences.autoBackup, let lastAutoBackup {
+                        Text("최근 백업 \(DateText.short.string(from: lastAutoBackup)) \(DateText.time.string(from: lastAutoBackup))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             Button {
                 exportBackup()
             } label: {
@@ -99,7 +116,7 @@ struct SettingsView: View {
         } header: {
             Text("백업")
         } footer: {
-            Text("일정, 결제, 할 일, 카테고리를 JSON 파일 하나로 저장해요. 파일 앱, iCloud Drive 등에 보관했다가 새 기기에서 가져올 수 있어요. 가져오면 지금 데이터는 백업 내용으로 바뀌어요.")
+            Text("일정, 결제, 할 일, 카테고리, 설정을 JSON 파일 하나로 저장해요. 파일 앱, iCloud Drive 등에 보관했다가 새 기기에서 가져올 수 있어요. 가져오면 지금 데이터는 백업 내용으로 바뀌어요.\n자동 백업은 하루 한 번 '파일 앱 → 나의 iPhone → Someday → Backups'에 최근 \(AutoBackup.keepCount)개를 남겨요. 앱을 지우면 같이 지워지니 중요한 백업은 다른 곳에도 옮겨 두세요.")
         }
     }
 

@@ -16,6 +16,19 @@ struct BackupFile: Codable, Equatable {
     var payments: [Payment]
     var todos: [Todo]?
     var hiddenCategoryIDs: [String]?
+    /// 설정 (예전 백업에는 없음 → 가져와도 지금 설정 유지)
+    var settings: Settings?
+
+    struct Settings: Codable, Equatable {
+        /// 일정 기본 알림 몇 분 전, -1이면 끔
+        var eventReminderMinutes: Int
+        var paymentReminderEnabled: Bool
+        var paymentReminderHour: Int
+        var weekStartsOnMonday: Bool
+        var showLunarDates: Bool
+        var autoBackup: Bool
+        var exportPayments: Bool
+    }
 
     struct Category: Codable, Equatable {
         var id: String
@@ -119,6 +132,16 @@ struct BackupFile: Codable, Equatable {
             Todo(id: $0.id, title: $0.title, dueDate: $0.dueDate, isDone: $0.isDone, doneAt: $0.doneAt, createdAt: $0.createdAt)
         }
         hiddenCategoryIDs = store.hiddenCategoryIDs.sorted()
+        let preferences = store.preferences
+        settings = Settings(
+            eventReminderMinutes: preferences.eventReminderMinutes ?? -1,
+            paymentReminderEnabled: preferences.paymentReminderEnabled,
+            paymentReminderHour: preferences.paymentReminderHour,
+            weekStartsOnMonday: preferences.weekStartsOnMonday,
+            showLunarDates: preferences.showLunarDates,
+            autoBackup: preferences.autoBackup,
+            exportPayments: preferences.exportPayments
+        )
     }
 
     static func decode(_ data: Data) throws -> BackupFile {
@@ -180,6 +203,19 @@ struct BackupFile: Codable, Equatable {
             },
             hiddenCategoryIDs: Set(hiddenCategoryIDs ?? []).intersection(categoryIDs.union([EventCategory.payment.id]))
         )
+
+        // iPhone 캘린더로 보내기는 기기마다 권한이 달라서 지금 값을 그대로 둔다
+        if let settings {
+            var preferences = store.preferences
+            preferences.eventReminderMinutes = settings.eventReminderMinutes < 0 ? nil : settings.eventReminderMinutes
+            preferences.paymentReminderEnabled = settings.paymentReminderEnabled
+            preferences.paymentReminderHour = min(max(settings.paymentReminderHour, 0), 23)
+            preferences.weekStartsOnMonday = settings.weekStartsOnMonday
+            preferences.showLunarDates = settings.showLunarDates
+            preferences.autoBackup = settings.autoBackup
+            preferences.exportPayments = settings.exportPayments
+            store.apply(preferences)
+        }
     }
 
     /// "백업 내용: 일정 12개, 결제 4개, 할 일 3개, 카테고리 5개"

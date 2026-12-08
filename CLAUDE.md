@@ -19,6 +19,11 @@ iPhone 전용 개인 일정관리 앱. SwiftUI, iOS 17+, 외부 패키지 없음
 - 사이드바: 메뉴(할 일·검색·설정), 이번 주 할 일(D-day), 결제 예정만. 카테고리 관리·숨기기는 설정 → 카테고리 관리.
 - 키보드는 `KeyboardDismiss`(창 전체 탭)로 입력칸 밖을 누르면 내려간다. 새 입력 화면의 목록·폼에는 `.scrollDismissesKeyboard(.interactively)`를 붙인다.
 - 카테고리는 사용자가 만들고 고칠 수 있다 (`ScheduleStore.categories`). 일정은 `categoryID`만 저장하고, 화면에 쓸 때 `store.category(id:)`로 찾는다. 기본 카테고리는 `EventCategory.defaults`, 고를 수 있는 색은 `EventCategory.palette`에만 정의한다. 결제(`EventCategory.payment`)는 고정이고 결제일 화면의 관리 탭에서 관리한다.
+- iPhone 캘린더로 보내기: `ScheduleStore.calendarExportItems(from:days:)`가 회차별 항목(열쇠 = `event/<id>/<yyyy-MM-dd>`)을 만들고, `CalendarExporter`(Services)가 Someday 전용 캘린더 안에서만 URL(`someday://occurrence/<열쇠>`)로 짝을 맞춰 만들기·고치기·지우기를 한다. 한 방향(Someday → 캘린더)이고, 가져온 일정(`externalID`가 "ek:")은 보내지 않는다.
+- 시간표(`TimetableView`)의 칸 계산은 `ScheduleStore.timetableBlocks(week:)`, D-day 고정은 `pinnedDDays(today:)`, 음력 날짜는 `LunarDate`에서만 한다.
+- 지우기(일정·결제·할 일)는 `undoSnapshot`에 직전 상태를 남기고 `ContentView`의 `UndoToast`가 되돌리기를 보여 준다. 새 지우기 기능도 store 메서드 안에서 `rememberForUndo`를 부른다.
+- 자동 백업은 `AutoBackup`(하루 한 번, 백그라운드로 갈 때, Documents/Backups, 7개 보관). 파일 앱에 보이도록 `Config/Someday-Info.plist`에 `UIFileSharingEnabled`가 있다.
+- 글자 크기: 목록·폼은 텍스트 스타일(`.subheadline` 등)을 쓴다. 칸 폭이 정해진 달력·시간표만 작은 고정 크기나 `@ScaledMetric`을 쓰고 `.dynamicTypeSize(...xxLarge)`로 제한한다.
 - 공휴일은 `KoreanHolidays`에서만 계산한다. 음력 공휴일은 `lunarTable`(연도별 양력 날짜), 선거일 같은 그해만의 휴일은 `oneOff`에 추가한다. 대체공휴일은 규칙으로 자동 계산된다.
 - 저장은 SwiftData. 앱 안에서는 값 타입 모델과 `ScheduleStore`만 쓰고, 디스크에는 `Persistence.swift`의 Record(`SomedaySchemaV1`)로 옮겨 담는다. 앱이 `store`의 events/payments/categories/hiddenCategoryIDs 변경마다 `PersistenceController.save(_:)`를 부른다. 지금은 V5. 저장할 필드를 추가·변경하면 이전 버전(V1~V5)은 고치지 말고 `SomedaySchemaV6`와 `SomedayMigrationPlan` 단계를 추가하고, `DataTests`에 마이그레이션 테스트를 추가한다.
 - 앱을 처음 설치하면 기본 카테고리만 있고 일정·결제는 비어 있다. 예시 데이터는 Xcode 프리뷰(`ScheduleStore()`)와 스크린샷 모드(`-screen`)에서만 쓴다.

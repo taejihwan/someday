@@ -409,7 +409,9 @@ private struct HeroCard: View {
                     .animation(.easeInOut(duration: 0.4), value: status.progress)
                 VStack(spacing: 0) {
                     Text(status.dDayText)
-                        .font(.system(size: 30, weight: .bold))
+                        .font(.title.bold())
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
                         .foregroundStyle(status.textColor)
                     Text(status.leftText)
                         .font(.caption)
@@ -462,7 +464,7 @@ private struct PaymentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(entry.payment.name).font(.system(size: 15, weight: .medium))
+                Text(entry.payment.name).font(.subheadline.weight(.medium))
                 Spacer()
                 Text(entry.status.dDayText)
                     .font(.subheadline.bold())

@@ -12,6 +12,16 @@ final class ScheduleStore {
     /// 사용자 설정. 바꿀 때는 `apply(_:)`로 (주 시작 요일을 달력에 반영)
     private(set) var preferences = Preferences()
     private(set) var calendar: Calendar
+    /// 방금 지운 것을 되돌릴 수 있게 지우기 직전 상태 (화면 아래 "되돌리기")
+    private(set) var undoSnapshot: UndoSnapshot?
+
+    struct UndoSnapshot: Identifiable {
+        let id = UUID()
+        let message: String
+        let events: [ScheduleEvent]
+        let payments: [Payment]
+        let todos: [TodoItem]
+    }
 
     /// - withSamples: 예시 일정·결제로 채움 (Xcode 프리뷰, 스크린샷용).
     ///   앱은 false로 만든 뒤 `PersistenceController.load(into:)`로 저장된 데이터를 불러온다.
@@ -41,6 +51,7 @@ final class ScheduleStore {
     func delete(eventID: UUID, on day: Date, scope: EditScope) {
         guard let index = events.firstIndex(where: { $0.id == eventID }) else { return }
         let event = events[index]
+        rememberForUndo("'\(event.title)' 일정을 지웠어요")
         let target = calendar.startOfDay(for: day)
 
         guard event.isRepeating, var recurrence = event.repeatRule.recurrence else {
@@ -161,6 +172,8 @@ final class ScheduleStore {
     }
 
     func deletePayment(id: UUID) {
+        guard let payment = payments.first(where: { $0.id == id }) else { return }
+        rememberForUndo("'\(payment.name)' 결제를 지웠어요")
         payments.removeAll { $0.id == id }
     }
 
@@ -197,11 +210,37 @@ final class ScheduleStore {
     }
 
     func deleteTodo(id: UUID) {
+        guard let todo = todos.first(where: { $0.id == id }) else { return }
+        rememberForUndo("'\(todo.title)' 할 일을 지웠어요")
         todos.removeAll { $0.id == id }
     }
 
     func clearDoneTodos() {
+        let count = todos.filter(\.isDone).count
+        guard count > 0 else { return }
+        rememberForUndo("완료한 할 일 \(count)개를 지웠어요")
         todos.removeAll(where: \.isDone)
+    }
+
+    // MARK: - 되돌리기
+
+    private func rememberForUndo(_ message: String) {
+        undoSnapshot = UndoSnapshot(message: message, events: events, payments: payments, todos: todos)
+    }
+
+    /// 마지막으로 지우기 전 상태로 (지운 뒤 다른 변경이 있었어도 지우기 직전으로 돌아간다)
+    func undo() {
+        guard let snapshot = undoSnapshot else { return }
+        events = snapshot.events
+        payments = snapshot.payments
+        todos = snapshot.todos
+        undoSnapshot = nil
+    }
+
+    /// 되돌리기 안내를 닫는다 (id가 주어지면 그 안내일 때만)
+    func clearUndo(id: UUID? = nil) {
+        guard id == nil || undoSnapshot?.id == id else { return }
+        undoSnapshot = nil
     }
 
     /// 그날 마감인 할 일 (완료 포함)
@@ -323,6 +362,7 @@ final class ScheduleStore {
         self.payments = payments
         self.todos = todos
         self.hiddenCategoryIDs = hiddenCategoryIDs
+        undoSnapshot = nil
     }
 
     // MARK: - 조회

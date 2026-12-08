@@ -68,6 +68,9 @@ struct SomedayApp: App {
                     // 혹시 남은 변경이 있으면 백그라운드로 가기 전에 저장, 그리고 잠금
                     case .background:
                         persistence.save(store)
+                        if store.preferences.autoBackup && !DebugLaunch.usesSampleData {
+                            try? AutoBackup.runIfNeeded(store: store)   // 하루 한 번
+                        }
                         lock.lock()
                     default: break
                     }

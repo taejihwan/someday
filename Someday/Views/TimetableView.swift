@@ -35,6 +35,7 @@ struct TimetableView: View {
             }
         }
         .background(Color.appBackground)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // 칸이 좁아서 아주 큰 글자는 제한
         .gesture(
             DragGesture(minimumDistance: 30)
                 .onEnded { value in
