@@ -52,8 +52,11 @@ final class CalendarImporter {
 
     /// EKEvent → ScheduleEvent (테스트하기 쉽게 값만 받는 버전은 `convert(title:...)`)
     nonisolated static func convert(_ item: EKEvent, categoryID: String, externalID: String, calendar: Calendar) -> ScheduleEvent {
-        convert(title: item.title ?? "", start: item.startDate, end: item.endDate, isAllDay: item.isAllDay,
-                categoryID: categoryID, externalID: externalID, calendar: calendar)
+        var event = convert(title: item.title ?? "", start: item.startDate, end: item.endDate, isAllDay: item.isAllDay,
+                            categoryID: categoryID, externalID: externalID, calendar: calendar)
+        event.location = item.location ?? ""
+        event.memo = item.notes ?? ""
+        return event
     }
 
     nonisolated static func convert(title: String, start: Date, end: Date, isAllDay: Bool,
@@ -64,12 +67,16 @@ final class CalendarImporter {
         let lastMoment = max(start, end.addingTimeInterval(-1))
         let lastDay = calendar.startOfDay(for: lastMoment)
         let isMultiDay = lastDay > calendar.startOfDay(for: start)
+        // 하루 안에 끝나는 시간 일정은 끝 시각도 가져온다 (여러 날이면 마지막 날의 끝 시각)
+        let hasEndTime = !isAllDay && end > start
         return ScheduleEvent(
             title: trimmed.isEmpty ? "(제목 없음)" : trimmed,
             start: startTime,
             categoryID: categoryID,
             endDay: isMultiDay ? lastDay : nil,
-            externalID: externalID
+            externalID: externalID,
+            isAllDay: isAllDay,
+            endTime: hasEndTime ? end : nil
         )
     }
 }

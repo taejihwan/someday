@@ -54,6 +54,7 @@ struct SomedayApp: App {
                 .onChange(of: store.payments) { dataChanged() }
                 .onChange(of: store.categories) { dataChanged() }   // 알림에 카테고리 이름이 들어감
                 .onChange(of: store.todos) { persistence.save(store) }
+                .onChange(of: store.preferences) { dataChanged() }   // 알림 설정이 바뀌면 다시 예약
                 .onChange(of: store.hiddenCategoryIDs) { persistence.save(store) }
                 .onChange(of: scenePhase) { oldPhase, phase in
                     switch phase {

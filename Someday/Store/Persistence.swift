@@ -395,23 +395,154 @@ enum SomedaySchemaV4: VersionedSchema {
     }
 }
 
+/// V5: 반복 종류(매일·매주 요일·매월·매년·음력), 종일, 끝 시각, 메모, 장소, D-day 고정, 설정 (V4에서 필드 추가만 → 자동 마이그레이션)
+enum SomedaySchemaV5: VersionedSchema {
+    static var versionIdentifier = Schema.Version(5, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [EventRecord.self, PaymentRecord.self, CategoryRecord.self, SettingsRecord.self, TodoRecord.self]
+    }
+
+    @Model
+    final class EventRecord {
+        @Attribute(.unique) var id: UUID
+        var title: String
+        var start: Date
+        var categoryID: String
+        var repeatUntil: Date?
+        var endDay: Date?
+        var skippedDays: [Date]
+        /// iPhone 기본 캘린더에서 가져온 일정의 식별자
+        var externalID: String?
+        /// 알람: 시작 몇 분 전 (nil이면 알람 없음)
+        var alarmMinutes: Int?
+        /// 알람 소리 id
+        var alarmSound: String?
+        /// 반복 주기 "daily"/"weekly"/"monthly"/"yearly" (nil인데 repeatUntil이 있으면 예전 매주 반복)
+        var repeatFrequency: String?
+        var repeatInterval: Int = 1
+        /// 매주 반복 요일 (1 일 ~ 7 토)
+        var repeatWeekdays: [Int] = []
+        var repeatLunar: Bool = false
+        var isAllDay: Bool = false
+        var endTime: Date?
+        var memo: String = ""
+        var location: String = ""
+        var pinnedDDay: Bool = false
+
+        init(id: UUID, title: String, start: Date, categoryID: String,
+             repeatUntil: Date?, endDay: Date?, skippedDays: [Date], externalID: String?,
+             alarmMinutes: Int?, alarmSound: String?) {
+            self.id = id
+            self.title = title
+            self.start = start
+            self.categoryID = categoryID
+            self.repeatUntil = repeatUntil
+            self.endDay = endDay
+            self.skippedDays = skippedDays
+            self.externalID = externalID
+            self.alarmMinutes = alarmMinutes
+            self.alarmSound = alarmSound
+        }
+    }
+
+    @Model
+    final class PaymentRecord {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var dayOfMonth: Int
+        var amount: Int
+        /// 0이면 매월, 1~12면 매년 그 달
+        var yearlyMonth: Int = 0
+        var memo: String = ""
+        var paidDueDates: [Date] = []
+        /// 그래프 색 (nil이면 기본)
+        var colorHex: Int?
+
+        init(id: UUID, name: String, dayOfMonth: Int, amount: Int, yearlyMonth: Int, memo: String,
+             paidDueDates: [Date], colorHex: Int?) {
+            self.id = id
+            self.name = name
+            self.dayOfMonth = dayOfMonth
+            self.amount = amount
+            self.yearlyMonth = yearlyMonth
+            self.memo = memo
+            self.paidDueDates = paidDueDates
+            self.colorHex = colorHex
+        }
+    }
+
+    @Model
+    final class CategoryRecord {
+        @Attribute(.unique) var id: String
+        var name: String
+        var colorHex: Int
+        var order: Int
+
+        init(id: String, name: String, colorHex: Int, order: Int) {
+            self.id = id
+            self.name = name
+            self.colorHex = colorHex
+            self.order = order
+        }
+    }
+
+    @Model
+    final class SettingsRecord {
+        var hiddenCategoryIDs: [String]
+        /// 기본 미리 알림: 시작 몇 분 전, -1이면 끔
+        var eventReminderMinutes: Int = 60
+        var paymentReminderEnabled: Bool = true
+        var paymentReminderHour: Int = 9
+        var weekStartsOnMonday: Bool = false
+        var showLunarDates: Bool = false
+        var autoBackup: Bool = true
+        var exportToSystemCalendar: Bool = false
+        var exportPayments: Bool = true
+
+        init(hiddenCategoryIDs: [String]) {
+            self.hiddenCategoryIDs = hiddenCategoryIDs
+        }
+    }
+
+    @Model
+    final class TodoRecord {
+        @Attribute(.unique) var id: UUID
+        var title: String
+        var dueDate: Date?
+        var isDone: Bool
+        var doneAt: Date?
+        var createdAt: Date
+
+        init(id: UUID, title: String, dueDate: Date?, isDone: Bool, doneAt: Date?, createdAt: Date) {
+            self.id = id
+            self.title = title
+            self.dueDate = dueDate
+            self.isDone = isDone
+            self.doneAt = doneAt
+            self.createdAt = createdAt
+        }
+    }
+}
+
 enum SomedayMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SomedaySchemaV1.self, SomedaySchemaV2.self, SomedaySchemaV3.self, SomedaySchemaV4.self] }
+    static var schemas: [any VersionedSchema.Type] { [SomedaySchemaV1.self, SomedaySchemaV2.self, SomedaySchemaV3.self, SomedaySchemaV4.self, SomedaySchemaV5.self] }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: SomedaySchemaV1.self, toVersion: SomedaySchemaV2.self),
             .lightweight(fromVersion: SomedaySchemaV2.self, toVersion: SomedaySchemaV3.self),
             .lightweight(fromVersion: SomedaySchemaV3.self, toVersion: SomedaySchemaV4.self),
+            .lightweight(fromVersion: SomedaySchemaV4.self, toVersion: SomedaySchemaV5.self),
         ]
     }
 }
 
 // 앱 코드는 항상 최신 스키마를 쓴다
-typealias EventRecord = SomedaySchemaV4.EventRecord
-typealias PaymentRecord = SomedaySchemaV4.PaymentRecord
-typealias CategoryRecord = SomedaySchemaV4.CategoryRecord
-typealias SettingsRecord = SomedaySchemaV4.SettingsRecord
-typealias TodoRecord = SomedaySchemaV4.TodoRecord
+typealias EventRecord = SomedaySchemaV5.EventRecord
+typealias PaymentRecord = SomedaySchemaV5.PaymentRecord
+typealias CategoryRecord = SomedaySchemaV5.CategoryRecord
+typealias SettingsRecord = SomedaySchemaV5.SettingsRecord
+typealias TodoRecord = SomedaySchemaV5.TodoRecord
 
 // MARK: - 불러오기 / 저장
 
@@ -428,7 +559,7 @@ final class PersistenceController {
 
     /// - url: 저장 파일 위치 (테스트용, 기본은 앱의 Application Support/default.store)
     init(inMemory: Bool = false, url: URL? = nil) {
-        let schema = Schema(versionedSchema: SomedaySchemaV4.self)
+        let schema = Schema(versionedSchema: SomedaySchemaV5.self)
         func make(_ memory: Bool) throws -> ModelContainer {
             try ModelContainer(
                 for: schema,
@@ -469,11 +600,19 @@ final class PersistenceController {
                 title: record.title,
                 start: record.start,
                 categoryID: record.categoryID,
-                repeatRule: record.repeatUntil.map { .weekly(until: $0) } ?? .once,
+                repeatRule: RepeatRule(stored: StoredRepeat(
+                    frequency: record.repeatFrequency, interval: record.repeatInterval,
+                    weekdays: record.repeatWeekdays, until: record.repeatUntil, lunar: record.repeatLunar
+                )),
                 endDay: record.endDay,
                 skippedDays: Set(record.skippedDays),
                 externalID: record.externalID,
-                alarm: record.alarmMinutes.map { EventAlarm(minutesBefore: $0, soundID: record.alarmSound ?? AlarmSoundLibrary.defaultID) }
+                alarm: record.alarmMinutes.map { EventAlarm(minutesBefore: $0, soundID: record.alarmSound ?? AlarmSoundLibrary.defaultID) },
+                isAllDay: record.isAllDay,
+                endTime: record.endTime,
+                memo: record.memo,
+                location: record.location,
+                pinnedDDay: record.pinnedDDay
             )
         }
         store.payments = ((try? context.fetch(FetchDescriptor<PaymentRecord>())) ?? []).map { record in
@@ -491,6 +630,16 @@ final class PersistenceController {
         }
         if let settings = try? context.fetch(FetchDescriptor<SettingsRecord>()).first {
             store.hiddenCategoryIDs = Set(settings.hiddenCategoryIDs)
+            store.apply(Preferences(
+                eventReminderMinutes: settings.eventReminderMinutes < 0 ? nil : settings.eventReminderMinutes,
+                paymentReminderEnabled: settings.paymentReminderEnabled,
+                paymentReminderHour: min(max(settings.paymentReminderHour, 0), 23),
+                weekStartsOnMonday: settings.weekStartsOnMonday,
+                showLunarDates: settings.showLunarDates,
+                autoBackup: settings.autoBackup,
+                exportToSystemCalendar: settings.exportToSystemCalendar,
+                exportPayments: settings.exportPayments
+            ))
         }
     }
 
@@ -501,7 +650,7 @@ final class PersistenceController {
         syncPayments(store.payments)
         syncTodos(store.todos)
         syncCategories(store.categories)
-        syncSettings(hiddenCategoryIDs: store.hiddenCategoryIDs)
+        syncSettings(hiddenCategoryIDs: store.hiddenCategoryIDs, preferences: store.preferences)
         do {
             if context.hasChanges { try context.save() }
         } catch {
@@ -514,8 +663,8 @@ final class PersistenceController {
         var byID = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         for event in events {
-            var repeatUntil: Date?
-            if case .weekly(let until) = event.repeatRule { repeatUntil = until }
+            let stored = event.repeatRule.stored
+            let repeatUntil = stored.until
             let skipped = event.skippedDays.sorted()
             if let record = byID.removeValue(forKey: event.id) {
                 // 같은 값을 다시 넣으면 SwiftData가 바뀐 것으로 볼 수 있어서 다를 때만 넣는다
@@ -528,12 +677,15 @@ final class PersistenceController {
                 if record.externalID != event.externalID { record.externalID = event.externalID }
                 if record.alarmMinutes != event.alarm?.minutesBefore { record.alarmMinutes = event.alarm?.minutesBefore }
                 if record.alarmSound != event.alarm?.soundID { record.alarmSound = event.alarm?.soundID }
+                apply(stored, event, to: record)
             } else {
-                context.insert(EventRecord(
+                let record = EventRecord(
                     id: event.id, title: event.title, start: event.start, categoryID: event.categoryID,
                     repeatUntil: repeatUntil, endDay: event.endDay, skippedDays: skipped, externalID: event.externalID,
                     alarmMinutes: event.alarm?.minutesBefore, alarmSound: event.alarm?.soundID
-                ))
+                )
+                apply(stored, event, to: record)
+                context.insert(record)
             }
         }
         for leftover in byID.values { context.delete(leftover) }   // 앱에서 지운 것
@@ -601,12 +753,37 @@ final class PersistenceController {
         for leftover in byID.values { context.delete(leftover) }   // 앱에서 지운 것
     }
 
-    private func syncSettings(hiddenCategoryIDs: Set<String>) {
+    /// V5에서 추가한 일정 칸 (다를 때만 넣는다)
+    private func apply(_ stored: StoredRepeat, _ event: ScheduleEvent, to record: EventRecord) {
+        if record.repeatFrequency != stored.frequency { record.repeatFrequency = stored.frequency }
+        if record.repeatInterval != stored.interval { record.repeatInterval = stored.interval }
+        if record.repeatWeekdays != stored.weekdays { record.repeatWeekdays = stored.weekdays }
+        if record.repeatLunar != stored.lunar { record.repeatLunar = stored.lunar }
+        if record.isAllDay != event.isAllDay { record.isAllDay = event.isAllDay }
+        if record.endTime != event.endTime { record.endTime = event.endTime }
+        if record.memo != event.memo { record.memo = event.memo }
+        if record.location != event.location { record.location = event.location }
+        if record.pinnedDDay != event.pinnedDDay { record.pinnedDDay = event.pinnedDDay }
+    }
+
+    private func syncSettings(hiddenCategoryIDs: Set<String>, preferences: Preferences) {
         let hidden = hiddenCategoryIDs.sorted()
-        if let settings = try? context.fetch(FetchDescriptor<SettingsRecord>()).first {
-            if settings.hiddenCategoryIDs != hidden { settings.hiddenCategoryIDs = hidden }
+        let settings: SettingsRecord
+        if let existing = try? context.fetch(FetchDescriptor<SettingsRecord>()).first {
+            settings = existing
         } else {
-            context.insert(SettingsRecord(hiddenCategoryIDs: hidden))
+            settings = SettingsRecord(hiddenCategoryIDs: hidden)
+            context.insert(settings)
         }
+        if settings.hiddenCategoryIDs != hidden { settings.hiddenCategoryIDs = hidden }
+        let reminder = preferences.eventReminderMinutes ?? -1
+        if settings.eventReminderMinutes != reminder { settings.eventReminderMinutes = reminder }
+        if settings.paymentReminderEnabled != preferences.paymentReminderEnabled { settings.paymentReminderEnabled = preferences.paymentReminderEnabled }
+        if settings.paymentReminderHour != preferences.paymentReminderHour { settings.paymentReminderHour = preferences.paymentReminderHour }
+        if settings.weekStartsOnMonday != preferences.weekStartsOnMonday { settings.weekStartsOnMonday = preferences.weekStartsOnMonday }
+        if settings.showLunarDates != preferences.showLunarDates { settings.showLunarDates = preferences.showLunarDates }
+        if settings.autoBackup != preferences.autoBackup { settings.autoBackup = preferences.autoBackup }
+        if settings.exportToSystemCalendar != preferences.exportToSystemCalendar { settings.exportToSystemCalendar = preferences.exportToSystemCalendar }
+        if settings.exportPayments != preferences.exportPayments { settings.exportPayments = preferences.exportPayments }
     }
 }

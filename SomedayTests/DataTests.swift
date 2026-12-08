@@ -177,6 +177,51 @@ struct DataTests {
         #expect(event?.alarm == nil)
     }
 
+    @Test("V4로 저장된 데이터를 V5 앱이 열면 반복·알람은 그대로, 새 칸과 설정은 기본값")
+    @MainActor
+    func migrationFromV4() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("someday-migration-v4-\(UUID().uuidString).store")
+        let weeklyID = UUID()
+        let onceID = UUID()
+        do {
+            let schema = Schema(versionedSchema: SomedaySchemaV4.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let context = ModelContext(container)
+            context.insert(SomedaySchemaV4.CategoryRecord(id: "lecture", name: "수업", colorHex: 0x2F6BFF, order: 0))
+            context.insert(SomedaySchemaV4.EventRecord(id: weeklyID, title: "매주 수업", start: date(2026, 12, 2, 10),
+                                                       categoryID: "lecture", repeatUntil: date(2026, 12, 23), endDay: nil,
+                                                       skippedDays: [date(2026, 12, 9)], externalID: nil,
+                                                       alarmMinutes: 10, alarmSound: "chime"))
+            context.insert(SomedaySchemaV4.EventRecord(id: onceID, title: "하루 일정", start: date(2026, 12, 3, 14),
+                                                       categoryID: "lecture", repeatUntil: nil, endDay: nil,
+                                                       skippedDays: [], externalID: nil,
+                                                       alarmMinutes: nil, alarmSound: nil))
+            context.insert(SomedaySchemaV4.SettingsRecord(hiddenCategoryIDs: ["lecture"]))
+            try context.save()
+        }
+        let persistence = PersistenceController(url: url)
+        #expect(!persistence.isInMemory)
+        let store = emptyStore()
+        persistence.load(into: store)
+
+        let weekly = store.event(id: weeklyID)
+        #expect(weekly?.repeatRule == .weekly(until: date(2026, 12, 23)))
+        #expect(weekly?.skippedDays == [date(2026, 12, 9)])
+        #expect(weekly?.alarm == EventAlarm(minutesBefore: 10, soundID: "chime"))
+        #expect(weekly?.isAllDay == false)
+        #expect(weekly?.endTime == nil)
+        #expect(weekly?.memo == "")
+
+        let once = store.event(id: onceID)
+        #expect(once?.repeatRule == .once)
+        #expect(once?.location == "")
+        #expect(once?.pinnedDDay == false)
+
+        #expect(store.hiddenCategoryIDs == ["lecture"])
+        #expect(store.preferences == Preferences())
+    }
+
     @Test("백업의 내 소리 id는 그대로 두고, 그 기기에 없으면 울릴 때 기본 소리")
     func backupAlarmSound() throws {
         let store = emptyStore()

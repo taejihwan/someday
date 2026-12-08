@@ -37,6 +37,16 @@ struct BackupFile: Codable, Equatable {
         var alarmMinutes: Int?
         /// 알람 소리 id (내 소리 파일은 백업에 들어가지 않아서, 다른 기기에서는 기본 소리로)
         var alarmSound: String?
+        /// 반복 주기 "daily"/"weekly"/"monthly"/"yearly" (없는데 repeatUntil이 있으면 예전 매주 반복)
+        var repeatFrequency: String?
+        var repeatInterval: Int?
+        var repeatWeekdays: [Int]?
+        var repeatLunar: Bool?
+        var isAllDay: Bool?
+        var endTime: Date?
+        var memo: String?
+        var location: String?
+        var pinnedDDay: Bool?
     }
 
     struct Payment: Codable, Equatable {
@@ -81,13 +91,21 @@ struct BackupFile: Codable, Equatable {
             Category(id: $0.id, name: $0.name, color: String(format: "#%06X", $0.colorHex))
         }
         events = store.events.map { event in
-            var repeatUntil: Date?
-            if case .weekly(let until) = event.repeatRule { repeatUntil = until }
+            let stored = event.repeatRule.stored
             return Event(id: event.id, title: event.title, start: event.start, categoryID: event.categoryID,
-                         repeatUntil: repeatUntil, endDay: event.endDay,
+                         repeatUntil: stored.until, endDay: event.endDay,
                          skippedDays: event.skippedDays.isEmpty ? nil : event.skippedDays.sorted(),
                          externalID: event.externalID,
-                         alarmMinutes: event.alarm?.minutesBefore, alarmSound: event.alarm?.soundID)
+                         alarmMinutes: event.alarm?.minutesBefore, alarmSound: event.alarm?.soundID,
+                         repeatFrequency: stored.frequency,
+                         repeatInterval: stored.frequency == nil ? nil : stored.interval,
+                         repeatWeekdays: stored.weekdays.isEmpty ? nil : stored.weekdays,
+                         repeatLunar: stored.lunar ? true : nil,
+                         isAllDay: event.isAllDay ? true : nil,
+                         endTime: event.endTime,
+                         memo: event.memo.isEmpty ? nil : event.memo,
+                         location: event.location.isEmpty ? nil : event.location,
+                         pinnedDDay: event.pinnedDDay ? true : nil)
         }
         payments = store.payments.map { payment in
             var yearlyMonth: Int?
@@ -129,13 +147,21 @@ struct BackupFile: Codable, Equatable {
                     id: event.id, title: event.title, start: event.start,
                     // 백업에 없는 카테고리를 가리키면 첫 카테고리로
                     categoryID: categoryIDs.contains(event.categoryID) ? event.categoryID : fallbackID,
-                    repeatRule: event.repeatUntil.map { .weekly(until: $0) } ?? .once,
+                    repeatRule: RepeatRule(stored: StoredRepeat(
+                        frequency: event.repeatFrequency, interval: event.repeatInterval ?? 1,
+                        weekdays: event.repeatWeekdays ?? [], until: event.repeatUntil, lunar: event.repeatLunar ?? false
+                    )),
                     endDay: event.endDay,
                     skippedDays: Set(event.skippedDays ?? []),
                     externalID: event.externalID,
                     alarm: event.alarmMinutes.map {
                         EventAlarm(minutesBefore: max(0, $0), soundID: event.alarmSound ?? AlarmSoundLibrary.defaultID)
-                    }
+                    },
+                    isAllDay: event.isAllDay ?? false,
+                    endTime: event.endTime,
+                    memo: event.memo ?? "",
+                    location: event.location ?? "",
+                    pinnedDDay: event.pinnedDDay ?? false
                 )
             },
             payments: payments.map { payment in

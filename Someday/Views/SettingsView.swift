@@ -13,6 +13,47 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var showCategories = false
 
+    /// 설정 하나를 바꾸는 Binding (store.apply로 저장)
+    private func preference<Value>(_ keyPath: WritableKeyPath<Preferences, Value>) -> Binding<Value> {
+        Binding(
+            get: { store.preferences[keyPath: keyPath] },
+            set: { newValue in
+                var updated = store.preferences
+                updated[keyPath: keyPath] = newValue
+                store.apply(updated)
+            }
+        )
+    }
+
+    private var reminderSection: some View {
+        Section {
+            Picker("일정 기본 알림", selection: preference(\.eventReminderMinutes)) {
+                ForEach(Preferences.reminderChoices, id: \.self) { minutes in
+                    Text(minutes.map { EventAlarm.offsetText($0) } ?? "끔").tag(minutes)
+                }
+            }
+            Toggle("결제일 하루 전 알림", isOn: preference(\.paymentReminderEnabled))
+            if store.preferences.paymentReminderEnabled {
+                Picker("결제 알림 시각", selection: preference(\.paymentReminderHour)) {
+                    ForEach(0..<24, id: \.self) { hour in
+                        Text(hour < 12 ? "오전 \(hour == 0 ? 12 : hour)시" : "오후 \(hour == 12 ? 12 : hour - 12)시").tag(hour)
+                    }
+                }
+            }
+        } header: {
+            Text("알림")
+        } footer: {
+            Text("알람을 따로 켠 일정은 기본 알림 대신 알람이 울려요. 하루 종일 일정은 그날 오전 9시를 기준으로 알려요.")
+        }
+    }
+
+    private var calendarDisplaySection: some View {
+        Section("달력") {
+            Toggle("월요일부터 시작", isOn: preference(\.weekStartsOnMonday))
+            Toggle("음력 날짜 보기", isOn: preference(\.showLunarDates))
+        }
+    }
+
     private var lockSection: some View {
         Section {
             Toggle(isOn: Binding(
@@ -90,6 +131,8 @@ struct SettingsView: View {
 
     private var sectionList: some View {
         List {
+            reminderSection
+            calendarDisplaySection
             lockSection
             categorySection
             backupSection

@@ -9,13 +9,22 @@ final class ScheduleStore {
     /// 사용자가 고칠 수 있는 일정 카테고리 (결제 제외)
     var categories: [EventCategory] = EventCategory.defaults
     var hiddenCategoryIDs: Set<String> = []
-    let calendar: Calendar
+    /// 사용자 설정. 바꿀 때는 `apply(_:)`로 (주 시작 요일을 달력에 반영)
+    private(set) var preferences = Preferences()
+    private(set) var calendar: Calendar
 
     /// - withSamples: 예시 일정·결제로 채움 (Xcode 프리뷰, 스크린샷용).
     ///   앱은 false로 만든 뒤 `PersistenceController.load(into:)`로 저장된 데이터를 불러온다.
     init(today: Date = .now, calendar: Calendar = .korean, withSamples: Bool = true) {
         self.calendar = calendar
         if withSamples { loadSamples(today: today) }
+    }
+
+    /// 설정을 바꾸고 달력(주 시작 요일)에 반영한다
+    func apply(_ newPreferences: Preferences) {
+        preferences = newPreferences
+        let firstWeekday = newPreferences.weekStartsOnMonday ? 2 : 1
+        if calendar.firstWeekday != firstWeekday { calendar.firstWeekday = firstWeekday }
     }
 
     // MARK: - 변경
@@ -34,7 +43,7 @@ final class ScheduleStore {
         let event = events[index]
         let target = calendar.startOfDay(for: day)
 
-        guard event.isRepeating, case .weekly(let until) = event.repeatRule else {
+        guard event.isRepeating, var recurrence = event.repeatRule.recurrence else {
             events.remove(at: index)
             return
         }
@@ -45,7 +54,8 @@ final class ScheduleStore {
             if target <= calendar.startOfDay(for: event.start) {
                 events.remove(at: index)
             } else if let dayBefore = calendar.date(byAdding: .day, value: -1, to: target) {
-                events[index].repeatRule = .weekly(until: min(until, dayBefore))
+                recurrence.until = min(recurrence.until ?? dayBefore, dayBefore)
+                events[index].repeatRule = .repeating(recurrence)
             }
         }
         removeIfEmpty(eventID: eventID)
@@ -85,16 +95,11 @@ final class ScheduleStore {
 
     /// 반복에서 모든 회차가 빠졌으면 일정 자체를 지운다
     private func removeIfEmpty(eventID: UUID) {
-        guard let event = event(id: eventID), event.isRepeating, case .weekly(let until) = event.repeatRule else { return }
-        let first = calendar.startOfDay(for: event.start)
-        let last = calendar.startOfDay(for: until)
-        var day = first
-        while day <= last {
-            if event.occurs(on: day, calendar: calendar) { return }
-            guard let next = calendar.date(byAdding: .day, value: 7, to: day) else { break }
-            day = next
+        // 종료일 없는 반복(매월·매년)은 회차가 계속 있으므로 그대로 둔다
+        guard let event = event(id: eventID), event.isRepeating, event.repeatRule.recurrence?.until != nil else { return }
+        if event.occurrenceCount(calendar: calendar) == 0 {
+            events.removeAll { $0.id == eventID }
         }
-        events.removeAll { $0.id == eventID }
     }
 
     // MARK: - 카테고리
@@ -274,20 +279,26 @@ final class ScheduleStore {
     /// 오늘 이후(오늘 포함) 가장 가까운 회차. 다 지났으면 마지막 회차.
     func nextOccurrence(of event: ScheduleEvent, from today: Date) -> Date? {
         let start = calendar.startOfDay(for: today)
-        guard event.isRepeating, case .weekly(let until) = event.repeatRule else {
-            return calendar.startOfDay(for: event.start)
-        }
-        var day = calendar.startOfDay(for: event.start)
-        var last: Date?
-        while day <= calendar.startOfDay(for: until) {
-            if event.occurs(on: day, calendar: calendar) {
-                if day >= start { return day }
-                last = day
-            }
-            guard let next = calendar.date(byAdding: .day, value: 7, to: day) else { break }
+        let first = calendar.startOfDay(for: event.start)
+        guard event.isRepeating, let recurrence = event.repeatRule.recurrence else { return first }
+        let last = recurrence.until.map { calendar.startOfDay(for: $0) }
+
+        // 오늘(또는 시작일)부터 앞으로 찾기 — 매년 반복도 찾도록 최대 10년
+        var day = max(start, first)
+        for _ in 0..<3700 {
+            if let last, day > last { break }
+            if event.occurs(on: day, calendar: calendar) { return day }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
-        return last
+        // 다 지났으면 마지막 회차
+        guard var back = last else { return nil }
+        while back >= first {
+            if event.occurs(on: back, calendar: calendar) { return back }
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: back) else { break }
+            back = previous
+        }
+        return nil
     }
 
     // MARK: - 백업
@@ -317,15 +328,16 @@ final class ScheduleStore {
                 id: "\(event.id)-\(dayKey)",
                 title: event.title,
                 // 여러 날 일정은 첫날만 시작 시간, 다음 날부터는 몇째 날인지
-                trailing: isContinuation ? "\(dayNumber)일째" : DateText.time.string(from: event.start),
+                trailing: isContinuation ? "\(dayNumber)일째" : event.timeText,
                 category: category(id: event.categoryID),
                 repeatText: event.repeatText(calendar: calendar),
                 spanText: event.spanText(calendar: calendar),
                 isContinuation: isContinuation,
                 eventID: event.id,
                 hasAlarm: event.alarm != nil && !isContinuation,
-                // 이어지는 여러 날 일정은 맨 위에
-                sortKey: isContinuation ? -2 : (time.hour ?? 0) * 60 + (time.minute ?? 0)
+                location: event.location.isEmpty ? nil : event.location,
+                // 이어지는 여러 날 일정, 종일 일정은 맨 위에
+                sortKey: isContinuation ? -3 : event.isAllDay ? -2 : (time.hour ?? 0) * 60 + (time.minute ?? 0)
             ))
         }
 
@@ -421,15 +433,15 @@ final class ScheduleStore {
         for offset in 0...(days + 1) {
             guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
             for event in events where event.alarm != nil && event.starts(on: day, calendar: calendar) {
-                guard let alarm = event.alarm else { continue }
-                let time = calendar.dateComponents([.hour, .minute], from: event.start)
-                guard let occurrence = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day),
+                guard let alarm = event.alarm,
+                      let occurrence = event.occurrenceStart(on: day, calendar: calendar),
                       let fire = calendar.date(byAdding: .minute, value: -alarm.minutesBefore, to: occurrence),
                       fire > now
                 else { continue }
-                let body = alarm.minutesBefore == 0
+                let when = event.isAllDay ? "\(DateText.short.string(from: day)) 종일" : "\(DateText.short.string(from: occurrence)) \(DateText.time.string(from: occurrence))"
+                let body = alarm.minutesBefore == 0 && !event.isAllDay
                     ? "지금 시작해요 · \(DateText.time.string(from: occurrence))"
-                    : "\(alarm.offsetText) · \(DateText.short.string(from: occurrence)) \(DateText.time.string(from: occurrence))에 시작해요"
+                    : "\(alarm.offsetText) · \(when)에 시작해요"
                 result.append(ScheduledAlarm(
                     id: "alarm-\(event.id)-\(Int(day.timeIntervalSince1970))",
                     title: event.title,
@@ -442,36 +454,42 @@ final class ScheduleStore {
         return result.sorted { $0.fireDate < $1.fireDate }
     }
 
-    /// 지금부터 며칠 안에 울릴 미리 알림 (울릴 시각 순)
-    /// - 일정: 시작 1시간 전
-    /// - 결제: 결제일 하루 전 오전 9시
+    /// 지금부터 며칠 안에 울릴 미리 알림 (울릴 시각 순), 설정(`preferences`)을 따른다
+    /// - 일정: 알람을 켜지 않은 일정만, 기본 미리 알림 시각(기본 1시간 전). 종일 일정은 오전 9시 기준
+    /// - 결제: 결제일 하루 전 설정한 시각(기본 오전 9시), 결제 완료로 표시한 회차는 빼고
     /// 숨긴 카테고리도 알림은 그대로 보낸다 (숨기기는 화면 표시용)
     func reminders(from now: Date, days: Int = 30) -> [Reminder] {
         let start = calendar.startOfDay(for: now)
         var result: [Reminder] = []
+        let lead = preferences.eventReminderMinutes
 
-        // 알림이 오늘보다 하루 늦게 울리는 결제일까지 포함하도록 하루 더 본다
-        for offset in 0...days {
+        // 하루 전 알림이 범위 끝에서 울리는 다음 날 일정·결제까지 보려고 하루 더
+        for offset in 0...(days + 1) {
             guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
             let dayKey = Int(day.timeIntervalSince1970)
 
-            for event in events where event.starts(on: day, calendar: calendar) {
-                let time = calendar.dateComponents([.hour, .minute], from: event.start)
-                guard let occurrence = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day),
-                      let fire = calendar.date(byAdding: .minute, value: -Reminder.eventLeadMinutes, to: occurrence)
-                else { continue }
-                result.append(Reminder(
-                    id: "event-\(event.id)-\(dayKey)",
-                    title: event.title,
-                    body: "1시간 뒤 \(DateText.time.string(from: occurrence))에 시작해요 · \(category(id: event.categoryID).name)",
-                    fireDate: fire
-                ))
+            if let lead {
+                // 알람을 켠 일정은 알람이 대신하므로 미리 알림을 또 보내지 않는다
+                for event in events where event.alarm == nil && event.starts(on: day, calendar: calendar) {
+                    guard let occurrence = event.occurrenceStart(on: day, calendar: calendar),
+                          let fire = calendar.date(byAdding: .minute, value: -lead, to: occurrence)
+                    else { continue }
+                    let body: String
+                    if event.isAllDay {
+                        body = "\(DateText.short.string(from: day)) 종일 · \(category(id: event.categoryID).name)"
+                    } else if lead == 0 {
+                        body = "지금 시작해요 · \(category(id: event.categoryID).name)"
+                    } else {
+                        body = "\(EventAlarm.offsetText(lead).replacingOccurrences(of: " 전", with: " 뒤")) \(DateText.time.string(from: occurrence))에 시작해요 · \(category(id: event.categoryID).name)"
+                    }
+                    result.append(Reminder(id: "event-\(event.id)-\(dayKey)", title: event.title, body: body, fireDate: fire))
+                }
             }
 
-            // 이미 "결제 완료"로 표시한 회차는 알리지 않는다
+            guard preferences.paymentReminderEnabled else { continue }
             for payment in payments where payment.isDue(on: day, calendar: calendar) && !payment.isPaid(dueDate: day, calendar: calendar) {
                 guard let dayBefore = calendar.date(byAdding: .day, value: -Reminder.paymentLeadDays, to: day),
-                      let fire = calendar.date(bySettingHour: Reminder.paymentHour, minute: 0, second: 0, of: dayBefore)
+                      let fire = calendar.date(bySettingHour: preferences.paymentReminderHour, minute: 0, second: 0, of: dayBefore)
                 else { continue }
                 result.append(Reminder(
                     id: "payment-\(payment.id)-\(dayKey)",

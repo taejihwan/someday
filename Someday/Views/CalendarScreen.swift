@@ -19,7 +19,8 @@ struct CalendarScreen: View {
 
     private var calendar: Calendar { store.calendar }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-    private let weekdays = ["일", "월", "화", "수", "목", "금", "토"]
+    /// 주 시작 요일부터 (1 = 일요일 … 7 = 토요일)
+    private var weekdayOrder: [Int] { (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 + 1 } }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -122,10 +123,10 @@ struct CalendarScreen: View {
 
     private var weekdayRow: some View {
         LazyVGrid(columns: columns) {
-            ForEach(weekdays.indices, id: \.self) { index in
-                Text(weekdays[index])
+            ForEach(weekdayOrder, id: \.self) { weekday in
+                Text(Recurrence.weekdayNames[weekday - 1])
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(index == 0 ? Color.holidayText : index == 6 ? Color.saturdayText : Color.inkMuted)
+                    .foregroundStyle(weekday == 1 ? Color.holidayText : weekday == 7 ? Color.saturdayText : Color.inkMuted)
             }
         }
     }
@@ -390,8 +391,10 @@ struct DayCell: View {
     private var numberColor: Color {
         if isSelected { return .selectionText }
         if isToday { return .todayText }
-        if column == 0 || holiday != nil { return .holidayText }
-        if column == 6 { return .saturdayText }
+        // 주 시작 요일과 상관없이 실제 요일로 색을 정한다
+        let weekday = calendar.component(.weekday, from: day)
+        if weekday == 1 || holiday != nil { return .holidayText }
+        if weekday == 7 { return .saturdayText }
         return .primary
     }
 
@@ -485,7 +488,13 @@ struct EventRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
+                if let location = item.location {
+                    Label(location, systemImage: "mappin.and.ellipse")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 HStack(spacing: 4) {
                     Text(item.category.name)
                     if let repeatText = item.repeatText {

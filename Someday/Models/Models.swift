@@ -46,33 +46,49 @@ struct EventCategory: Identifiable, Hashable {
 
 // MARK: - 일정
 
-/// 반복 규칙: 그날만, 또는 종료일까지 매주 반복 (종료일 없는 무한 반복은 없음)
+/// 반복 규칙: 그날만, 또는 `Recurrence`(매일·매주·매월·매년)
 enum RepeatRule: Equatable {
     case once
-    case weekly(until: Date)
+    case repeating(Recurrence)
+
+    /// 예전 코드·테스트와 같은 "종료일까지 매주" 규칙
+    static func weekly(until: Date) -> RepeatRule {
+        .repeating(Recurrence(frequency: .weekly, until: until))
+    }
+
+    var recurrence: Recurrence? {
+        if case .repeating(let recurrence) = self { return recurrence }
+        return nil
+    }
 }
 
 struct ScheduleEvent: Identifiable, Equatable {
     /// 저장소에서 불러올 때 원래 id를 그대로 쓰기 위해 var (평소엔 바꾸지 않음)
     var id = UUID()
     var title: String
+    /// 시작 날짜와 시각 (종일 일정은 그날 0시)
     var start: Date
     var categoryID: String
     var repeatRule: RepeatRule = .once
     /// 여러 날 일정의 마지막 날. nil이면 하루 일정.
     /// 여러 날 일정은 반복하지 않는다 (endDay가 있으면 repeatRule은 무시).
     var endDay: Date? = nil
-    /// 매주 반복 중 빠진 날 ("이 일정만" 삭제/수정한 날, 그날 0시)
+    /// 반복 중 빠진 날 ("이 일정만" 삭제/수정한 날, 그날 0시)
     var skippedDays: Set<Date> = []
     /// iPhone 기본 캘린더에서 가져온 일정이면 그 일정의 식별자 (다시 가져올 때 중복 방지)
     var externalID: String? = nil
     /// 알람 (nil이면 없음). 여러 날 일정은 첫날만, 반복 일정은 회차마다 울린다.
     var alarm: EventAlarm? = nil
+    /// 하루 종일 일정 (시각 없음)
+    var isAllDay = false
+    /// 끝나는 시각 (시·분만 씀, 여러 날 일정이면 마지막 날의 시각). nil이면 시작 시각만
+    var endTime: Date? = nil
+    var memo = ""
+    var location = ""
+    /// 사이드바 D-day에 고정
+    var pinnedDDay = false
 
-    var isRepeating: Bool {
-        if case .weekly = repeatRule, endDay == nil { return true }
-        return false
-    }
+    var isRepeating: Bool { repeatRule != .once && endDay == nil }
 
     func isMultiDay(calendar: Calendar) -> Bool {
         guard let endDay else { return false }
@@ -86,14 +102,10 @@ struct ScheduleEvent: Identifiable, Equatable {
         if isMultiDay(calendar: calendar), let endDay {
             return target >= first && target <= calendar.startOfDay(for: endDay)
         }
-        switch repeatRule {
-        case .once:
-            return first == target
-        case .weekly(let until):
-            let last = calendar.startOfDay(for: until)
-            guard target >= first, target <= last, !skippedDays.contains(target) else { return false }
-            return calendar.daysBetween(first, target) % 7 == 0
-        }
+        guard let recurrence = repeatRule.recurrence else { return first == target }
+        guard target >= first, !skippedDays.contains(target) else { return false }
+        if let until = recurrence.until, target > calendar.startOfDay(for: until) { return false }
+        return recurrence.matches(target, first: first, calendar: calendar)
     }
 
     /// 이 날 일정이 "시작"하는지 (여러 날 일정은 첫날만 true) — 알림은 시작하는 날에만 보낸다
@@ -104,15 +116,49 @@ struct ScheduleEvent: Identifiable, Equatable {
         return occurs(on: day, calendar: calendar)
     }
 
-    /// 같은 내용으로 새 id를 가진 일정 (반복 일정을 나눌 때)
-    func copyWithNewID() -> ScheduleEvent {
-        ScheduleEvent(title: title, start: start, categoryID: categoryID, repeatRule: repeatRule, endDay: endDay, alarm: alarm)
+    /// 그날 회차가 시작하는 시각. 종일 일정은 알림 기준으로 오전 9시
+    func occurrenceStart(on day: Date, calendar: Calendar) -> Date? {
+        let time = isAllDay ? DateComponents(hour: 9, minute: 0) : calendar.dateComponents([.hour, .minute], from: start)
+        return calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day)
     }
 
+    /// "종일", "10:00", "10:00–11:30"
+    var timeText: String {
+        if isAllDay { return "종일" }
+        let startText = DateText.time.string(from: start)
+        guard let endTime else { return startText }
+        return startText + "–" + DateText.time.string(from: endTime)
+    }
+
+    /// 같은 내용으로 새 id를 가진 일정 (반복 일정을 나눌 때)
+    func copyWithNewID() -> ScheduleEvent {
+        ScheduleEvent(title: title, start: start, categoryID: categoryID, repeatRule: repeatRule, endDay: endDay,
+                      alarm: alarm, isAllDay: isAllDay, endTime: endTime, memo: memo, location: location,
+                      pinnedDDay: pinnedDDay)
+    }
+
+    /// "매주 월·수 · 12월 23일까지 (8회)", "매년 음력 8월 15일"
     func repeatText(calendar: Calendar) -> String? {
-        guard !isMultiDay(calendar: calendar), case .weekly(let until) = repeatRule else { return nil }
-        let count = calendar.daysBetween(start, until) / 7 + 1 - skippedDays.count
-        return "매주 \(DateText.weekday.string(from: start)) · \(DateText.monthDay.string(from: until))까지 (\(count)회)"
+        guard !isMultiDay(calendar: calendar), let recurrence = repeatRule.recurrence else { return nil }
+        let base = recurrence.describe(start: start, calendar: calendar)
+        guard let until = recurrence.until else { return base }
+        return "\(base) · \(DateText.monthDay.string(from: until))까지 (\(occurrenceCount(calendar: calendar))회)"
+    }
+
+    /// 종료일이 있는 반복의 전체 횟수 (빠진 날 제외)
+    func occurrenceCount(calendar: Calendar) -> Int {
+        guard let until = repeatRule.recurrence?.until else { return 1 }
+        var day = calendar.startOfDay(for: start)
+        let last = calendar.startOfDay(for: until)
+        var count = 0
+        var guardCount = 0
+        while day <= last && guardCount < 4000 {
+            if occurs(on: day, calendar: calendar) { count += 1 }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+            guardCount += 1
+        }
+        return count
     }
 
     /// 여러 날 일정 설명: "12월 3일 ~ 12월 5일 (3일)"
@@ -121,6 +167,30 @@ struct ScheduleEvent: Identifiable, Equatable {
         let days = calendar.daysBetween(start, endDay) + 1
         return "\(DateText.monthDay.string(from: start)) ~ \(DateText.monthDay.string(from: endDay)) (\(days)일)"
     }
+}
+
+// MARK: - 설정
+
+/// 사용자 설정 (설정 화면에서 바꾸고 SwiftData에 저장)
+struct Preferences: Equatable {
+    /// 알람을 켜지 않은 일정의 기본 미리 알림: 시작 몇 분 전 (nil이면 끔)
+    var eventReminderMinutes: Int? = 60
+    /// 결제일 하루 전 알림
+    var paymentReminderEnabled = true
+    /// 결제 알림 시각 (0~23시)
+    var paymentReminderHour = 9
+    /// 주 시작 요일을 월요일로
+    var weekStartsOnMonday = false
+    /// 달력 칸에 음력 날짜 표시
+    var showLunarDates = false
+    /// 하루에 한 번 파일 앱(나의 iPhone › Someday › 백업)에 자동 백업
+    var autoBackup = true
+    /// 아이폰 기본 캘린더의 "Someday" 캘린더에 일정을 함께 써 두기
+    var exportToSystemCalendar = false
+    /// 기본 캘린더에 결제일도 함께
+    var exportPayments = true
+
+    static let reminderChoices: [Int?] = [nil, 0, 10, 30, 60, 1440]
 }
 
 // MARK: - 알람
@@ -344,6 +414,8 @@ struct DayItem: Identifiable {
     var eventID: UUID? = nil
     /// 이날 알람이 울리는 일정인지 (여러 날 일정은 첫날만)
     var hasAlarm = false
+    /// 장소 (있으면 목록에 표시)
+    var location: String? = nil
     let sortKey: Int
 
     var isMultiDay: Bool { spanText != nil }
